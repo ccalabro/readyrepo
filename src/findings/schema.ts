@@ -43,6 +43,13 @@ export const evidenceItemSchema = z.discriminatedUnion("kind", [
   scannerEvidenceSchema,
 ]);
 
+export const repoEvidenceItemSchema = z.discriminatedUnion("kind", [
+  fileEvidenceSchema.extend({ repo: z.string().min(1) }),
+  commandEvidenceSchema.extend({ repo: z.string().min(1) }),
+  absenceEvidenceSchema.extend({ repo: z.string().min(1) }),
+  scannerEvidenceSchema.extend({ repo: z.string().min(1) }),
+]);
+
 export const daysSchema = z
   .object({
     low: z.number().min(0),
@@ -88,6 +95,28 @@ export const findingSchema = z
       });
     }
   });
+
+export const crossRepoFindingSchema = z.object({
+  id: z.string().regex(/^AIX-[HML]\d+$/),
+  area: z.literal("ai-readiness"),
+  title: z.string().min(1),
+  observation: z.string().min(1),
+  severity: z.enum(["High", "Medium", "Low"]),
+  status: z.literal("lead"),
+  evidence: z.array(repoEvidenceItemSchema).min(1),
+  evidenceQuality: z.literal("scanner-only").optional(),
+  reproduce: z.string().min(1),
+  days: daysSchema.optional(),
+  source: sourceSchema,
+  remediation: z.string().min(1),
+  contested: z.null(),
+  repos: z.array(z.string().min(1)).min(1),
+});
+
+export const crossRepoDocumentSchema = z.object({
+  schemaVersion: z.string().regex(/^\d+\.\d+$/),
+  findings: z.array(crossRepoFindingSchema),
+});
 
 export const strengthSchema = z.object({
   title: z.string().min(1),
@@ -177,6 +206,8 @@ export type FileEvidence = z.infer<typeof fileEvidenceSchema>;
 export type EvidenceItem = z.infer<typeof evidenceItemSchema>;
 export type Severity = z.infer<typeof severitySchema>;
 export type Finding = z.infer<typeof findingSchema>;
+export type CrossRepoFinding = z.infer<typeof crossRepoFindingSchema>;
+export type RepoEvidenceItem = z.infer<typeof repoEvidenceItemSchema>;
 export type Strength = z.infer<typeof strengthSchema>;
 export type FindingsDocument = z.infer<typeof findingsSchema>;
 export type IndexDocument = z.infer<typeof indexSchema>;

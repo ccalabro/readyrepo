@@ -646,6 +646,32 @@
       },
       "remediation": "Document a command that runs one test file.",
       "contested": null
+    },
+    {
+      "id": "AIR-L12",
+      "area": "ai-readiness",
+      "title": "A setup command is not documented",
+      "observation": "No common dependency-install or setup command was found in the README, agent instructions or project manifests.",
+      "severity": "Low",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore -g '!.git/**' | rg '^(?:README[^/]*|AGENTS\\.md|package\\.json|pyproject\\.toml|Makefile|justfile)$'",
+          "result": "(no output)"
+        }
+      ],
+      "reproduce": "rg --no-messages --files --hidden --no-ignore -g '!.git/**' | rg '^(?:README[^/]*|AGENTS\\.md|package\\.json|pyproject\\.toml|Makefile|justfile)$'",
+      "days": {
+        "low": 0,
+        "high": 0.5
+      },
+      "source": {
+        "scanner": "readyrepo",
+        "check": "READY-06"
+      },
+      "remediation": "Document a verified setup command in the README or project manifest.",
+      "contested": null
     }
   ],
   "strengths": [

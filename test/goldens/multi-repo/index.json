@@ -58,7 +58,7 @@
         "Critical": 0,
         "High": 2,
         "Medium": 9,
-        "Low": 10
+        "Low": 11
       },
       "status": "ok"
     },
@@ -85,7 +85,7 @@
         "Critical": 0,
         "High": 5,
         "Medium": 6,
-        "Low": 11
+        "Low": 12
       },
       "status": "ok"
     }
@@ -93,8 +93,8 @@
   "crossRepo": {
     "counts": {
       "High": 0,
-      "Medium": 0,
-      "Low": 0
+      "Medium": 3,
+      "Low": 1
     }
   },
   "errors": [

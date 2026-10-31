@@ -11,6 +11,7 @@ export interface RepoContext {
   readonly root: string;
   git(args: readonly string[]): Promise<string>;
   listFiles(): Promise<string[]>;
+  listDirectories?(): Promise<string[]>;
   readText(path: string): Promise<string | null>;
 }
 
@@ -64,6 +65,27 @@ export function createRepoContext(root: string): RepoContext {
       }
       await visit(absoluteRoot);
       return files;
+    },
+    async listDirectories() {
+      const directories: string[] = [];
+      async function visit(directory: string): Promise<void> {
+        let entries: Dirent[];
+        try {
+          entries = await readdir(directory, { withFileTypes: true });
+        } catch {
+          return;
+        }
+        for (const entry of entries) {
+          if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
+          const fullPath = resolve(directory, entry.name);
+          directories.push(
+            relative(absoluteRoot, fullPath).split(sep).join("/"),
+          );
+          if (!ignoredDirectories.has(entry.name)) await visit(fullPath);
+        }
+      }
+      await visit(absoluteRoot);
+      return directories.sort();
     },
     async readText(path) {
       if (isAbsolute(path)) return null;

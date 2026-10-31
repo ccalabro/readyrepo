@@ -1,0 +1,233 @@
+{
+  "schemaVersion": "1.0",
+  "findings": [
+    {
+      "id": "AIX-M1",
+      "area": "ai-readiness",
+      "title": "Agent instructions are missing from some repositories",
+      "observation": "Some repositories have root agent instructions while others do not.",
+      "severity": "Medium",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": "AGENTS.md",
+          "line": 1,
+          "repo": "api"
+        },
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore -g '!.git/**' | rg '^(?:AGENTS\\.md|CLAUDE\\.md)$'",
+          "result": "(no output)",
+          "repo": "web"
+        },
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore -g '!.git/**' | rg '^(?:AGENTS\\.md|CLAUDE\\.md)$'",
+          "result": "(no output)",
+          "repo": "shared"
+        }
+      ],
+      "reproduce": "sed -n '1p' 'AGENTS.md'",
+      "days": {
+        "low": 1,
+        "high": 2
+      },
+      "source": {
+        "scanner": "readyrepo",
+        "check": "AIX-01"
+      },
+      "remediation": "Decide which shared instructions should be present across repositories.",
+      "contested": null,
+      "repos": [
+        "api",
+        "web",
+        "shared"
+      ]
+    },
+    {
+      "id": "AIX-M2",
+      "area": "ai-readiness",
+      "title": "Verification setups differ across repositories",
+      "observation": "Repositories differ in their test, lint, type-check or CI test setup (SNS-01, SNS-02, SNS-03, CI-02).",
+      "severity": "Medium",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg -n -i --no-heading '\"test\"\\s*:|\\[tool\\.pytest\\]|(?:^|\\s)(?:pytest|vitest|jest)(?:\\s|$)' 'pyproject.toml'",
+          "result": "(no output)",
+          "repo": "api"
+        },
+        {
+          "kind": "command",
+          "command": "rg -n -i --no-heading '\"test\"\\s*:|\\[tool\\.pytest\\]|(?:^|\\s)(?:pytest|vitest|jest)(?:\\s|$)' 'package.json'",
+          "result": "package.json:5:    \"test\": \"node --test\"",
+          "repo": "web"
+        },
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore -g '!.git/**' | rg '^(?:package\\.json|pyproject\\.toml|Makefile|justfile)$'",
+          "result": "(no output)",
+          "repo": "shared"
+        },
+        {
+          "kind": "command",
+          "command": "rg -n -i --no-heading '\"lint\"\\s*:|\\[tool\\.(?:ruff|flake8|pylint)\\]|(?:^|\\s)(?:ruff|eslint|biome)(?:\\s|$)' 'pyproject.toml'",
+          "result": "pyproject.toml:6:[tool.ruff]",
+          "repo": "api"
+        },
+        {
+          "kind": "absence",
+          "command": "rg -n -i --no-heading '\"lint\"\\s*:|\\[tool\\.(?:ruff|flake8|pylint)\\]|(?:^|\\s)(?:ruff|eslint|biome)(?:\\s|$)' 'package.json'",
+          "result": "(no output)",
+          "repo": "web"
+        },
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore -g '!.git/**' | rg '^(?:package\\.json|pyproject\\.toml|Makefile|justfile)$'",
+          "result": "(no output)",
+          "repo": "shared"
+        },
+        {
+          "kind": "command",
+          "command": "rg -n -i --no-heading '\"typecheck\"\\s*:|\"type-check\"\\s*:|\\[tool\\.(?:mypy|pyright)\\]|(?:^|\\s)(?:mypy|pyright|tsc)(?:\\s|$)' 'pyproject.toml'",
+          "result": "pyproject.toml:9:[tool.mypy]",
+          "repo": "api"
+        },
+        {
+          "kind": "absence",
+          "command": "rg -n -i --no-heading '\"typecheck\"\\s*:|\"type-check\"\\s*:|\\[tool\\.(?:mypy|pyright)\\]|(?:^|\\s)(?:mypy|pyright|tsc)(?:\\s|$)' 'package.json'",
+          "result": "(no output)",
+          "repo": "web"
+        },
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore -g '!.git/**' | rg '^(?:package\\.json|pyproject\\.toml|Makefile|justfile)$'",
+          "result": "(no output)",
+          "repo": "shared"
+        },
+        {
+          "kind": "command",
+          "command": "rg -n -i --no-heading 'test|pytest|vitest|jest' '.github/workflows/ci.yml'",
+          "result": ".github/workflows/ci.yml:8:      - run: uv run pytest",
+          "repo": "api"
+        },
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore -g '!.git/**' | rg '^(?:package\\.json|pyproject\\.toml|Makefile|justfile)$'",
+          "result": "(no output)",
+          "repo": "web"
+        },
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore -g '!.git/**' | rg '^(?:package\\.json|pyproject\\.toml|Makefile|justfile)$'",
+          "result": "(no output)",
+          "repo": "shared"
+        }
+      ],
+      "reproduce": "rg -n -i --no-heading '\"test\"\\s*:|\\[tool\\.pytest\\]|(?:^|\\s)(?:pytest|vitest|jest)(?:\\s|$)' 'pyproject.toml'",
+      "days": {
+        "low": 1,
+        "high": 2
+      },
+      "source": {
+        "scanner": "readyrepo",
+        "check": "AIX-02"
+      },
+      "remediation": "Agree on a minimum verification sequence for every repository.",
+      "contested": null,
+      "repos": [
+        "api",
+        "web",
+        "shared"
+      ]
+    },
+    {
+      "id": "AIX-M3",
+      "area": "ai-readiness",
+      "title": "A shared library is missing basic documentation",
+      "observation": "Shared or contract repositories lack a README or agent instructions: shared (README.md, AGENTS.md, CLAUDE.md).",
+      "severity": "Medium",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore -g '!.git/**' | rg '^(?:README\\.md)$'",
+          "result": "(no output)",
+          "repo": "shared"
+        },
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore -g '!.git/**' | rg '^(?:AGENTS\\.md)$'",
+          "result": "(no output)",
+          "repo": "shared"
+        },
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore -g '!.git/**' | rg '^(?:CLAUDE\\.md)$'",
+          "result": "(no output)",
+          "repo": "shared"
+        }
+      ],
+      "reproduce": "rg --no-messages --files --hidden --no-ignore -g '!.git/**' | rg '^(?:README\\.md)$'",
+      "days": {
+        "low": 1,
+        "high": 2
+      },
+      "source": {
+        "scanner": "readyrepo",
+        "check": "AIX-03"
+      },
+      "remediation": "Add a short README and the repository-specific agent instructions that contributors need.",
+      "contested": null,
+      "repos": [
+        "shared"
+      ]
+    },
+    {
+      "id": "AIX-L1",
+      "area": "ai-readiness",
+      "title": "No repository guide explains how these repositories fit together",
+      "observation": "No README, agent instruction or docs page was found that names another repository in this set.",
+      "severity": "Low",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg -il '(?:^|[^a-z0-9._-])(?:web|shared)(?:$|[^a-z0-9._-])' 'AGENTS.md'",
+          "result": "(no output)",
+          "repo": "api"
+        },
+        {
+          "kind": "absence",
+          "command": "rg -il '(?:^|[^a-z0-9._-])(?:api|shared)(?:$|[^a-z0-9._-])' 'README.md'",
+          "result": "(no output)",
+          "repo": "web"
+        },
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore -g '!.git/**' | rg '^(?:README[^/]*|AGENTS\\.md|CLAUDE\\.md|docs/.*)$'",
+          "result": "(no output)",
+          "repo": "shared"
+        }
+      ],
+      "reproduce": "rg -il '(?:^|[^a-z0-9._-])(?:web|shared)(?:$|[^a-z0-9._-])' 'AGENTS.md'",
+      "days": {
+        "low": 0,
+        "high": 1
+      },
+      "source": {
+        "scanner": "readyrepo",
+        "check": "AIX-04"
+      },
+      "remediation": "Add a short architecture note that names the related repositories and explains how they fit together.",
+      "contested": null,
+      "repos": [
+        "api",
+        "web",
+        "shared"
+      ]
+    }
+  ]
+}

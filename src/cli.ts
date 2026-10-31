@@ -1,19 +1,30 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Command, CommanderError } from "commander";
 import { harnessScoreAdapter } from "./adapters/harness-score.js";
+import type { ReadyRepoConfig } from "./config.js";
+import { applySeverityOverrides, parseReadyRepoConfig } from "./config.js";
+import { buildCrossRepoFindings } from "./cross/checks.js";
+import {
+  renderCrossRepoNotes,
+  renderCrossRepoVerification,
+} from "./cross/render.js";
 import { createRepoContext, type RepoContext } from "./facts/repoContext.js";
 import { getRepoMetadata, RepositoryReadError } from "./facts/repoFacts.js";
 import {
+  crossRepoDocumentSchema,
   type FindingsDocument,
   findingsSchema,
   type IndexDocument,
   indexSchema,
 } from "./findings/schema.js";
+import { generateAgentFiles } from "./llm/agents.js";
 import { buildFindingsDocument } from "./normalize/normalize.js";
+import { renderCombinedSummary } from "./render/combinedSummary.js";
 import { renderConsole } from "./render/console.js";
 import { renderNotes } from "./render/notes.js";
+import { renderSummary } from "./render/summary.js";
 import {
   renderCombinedVerification,
   renderVerification,
@@ -38,7 +49,14 @@ interface ScanOptions {
   targets?: string;
   out?: string;
   format?: string;
-  failOn?: "critical";
+  failOn?: "critical" | "high";
+}
+
+interface AgentOptions {
+  llm?: boolean;
+  out?: string;
+  write?: boolean;
+  force?: boolean;
 }
 
 interface ScannedTarget {
@@ -57,6 +75,23 @@ interface TargetError {
 
 function json(value: unknown): string {
   return `${JSON.stringify(value, null, 2)}\n`;
+}
+
+async function readConfig(cwd: string): Promise<ReadyRepoConfig> {
+  try {
+    return parseReadyRepoConfig(
+      await readFile(resolve(cwd, "readyrepo.config.yaml"), "utf8"),
+    );
+  } catch (error) {
+    if (
+      error &&
+      typeof error === "object" &&
+      "code" in error &&
+      error.code === "ENOENT"
+    )
+      return {};
+    throw error;
+  }
 }
 
 function formats(value: string | undefined): Set<string> {
@@ -82,7 +117,10 @@ function errorPath(target: TargetSpec, cwd: string): string {
   return relativePath;
 }
 
-async function scanTarget(target: TargetSpec): Promise<ScannedTarget> {
+async function scanTarget(
+  target: TargetSpec,
+  config: ReadyRepoConfig,
+): Promise<ScannedTarget> {
   const context = createRepoContext(target.path);
   const metadata = await getRepoMetadata(context);
   if (target.commit && metadata.commit !== target.commit) {
@@ -94,7 +132,10 @@ async function scanTarget(target: TargetSpec): Promise<ScannedTarget> {
     );
   }
   const raw = await harnessScoreAdapter.run(context);
-  const document = await buildFindingsDocument(raw, context);
+  const document = applySeverityOverrides(
+    await buildFindingsDocument(raw, context),
+    config.severityOverrides,
+  );
   return { target, context, document, raw };
 }
 
@@ -102,7 +143,6 @@ async function writeTargetOutput(
   scanned: ScannedTarget,
   out: string,
   selected: Set<string>,
-  io: CliIO,
 ): Promise<void> {
   await mkdir(resolve(out, "raw"), { recursive: true });
   await writeFile(resolve(out, "raw/harness-score.json"), json(scanned.raw));
@@ -122,8 +162,10 @@ async function writeTargetOutput(
     );
   }
   if (selected.has("md")) {
-    // SPEC-AMBIGUITY: Phase 1 explicitly defers the founder summary, so md is reported and skipped.
-    io.stderr("founder summary arrives in Phase 2\n");
+    await writeFile(
+      resolve(out, "summary.md"),
+      `${renderSummary(scanned.document)}\n`,
+    );
   }
 }
 
@@ -137,12 +179,15 @@ async function runScan(
   paths: string[],
   options: ScanOptions,
   io: CliIO,
+  cwd: string,
 ): Promise<number> {
+  const config = await readConfig(cwd);
   if (options.targets && paths.length > 0) {
     throw new Error("Paths and --targets cannot be mixed.");
   }
-  if (options.failOn && options.failOn !== "critical") {
-    throw new Error("--fail-on supports only critical in Phase 1.");
+  // SPEC-AMBIGUITY: Phase 2 adds `high` to the Phase 1 `critical` option documented in §11.
+  if (options.failOn && !["critical", "high"].includes(options.failOn)) {
+    throw new Error("--fail-on supports critical or high.");
   }
   if (options.raw) {
     if (options.targets || paths.length !== 1)
@@ -157,7 +202,6 @@ async function runScan(
     io.stdout(json(result));
     return 0;
   }
-  const cwd = process.cwd();
   const selection = options.targets
     ? await parseTargetsFile(resolve(cwd, options.targets))
     : resolvePathTargets(paths, cwd);
@@ -169,6 +213,7 @@ async function runScan(
   const out = resolve(
     cwd,
     options.out ??
+      config.outputDir ??
       (multi ? "readyrepo-out" : `readyrepo-out/${firstTarget.name}`),
   );
   const successes: ScannedTarget[] = [];
@@ -176,10 +221,10 @@ async function runScan(
 
   for (const target of selection.targets) {
     try {
-      const scanned = await scanTarget(target);
+      const scanned = await scanTarget(target, config);
       successes.push(scanned);
       const targetOut = multi ? resolve(out, target.name) : out;
-      await writeTargetOutput(scanned, targetOut, selected, io);
+      await writeTargetOutput(scanned, targetOut, selected);
     } catch (error) {
       if (!multi) {
         const category =
@@ -208,12 +253,28 @@ async function runScan(
     }
   }
 
+  const crossFindings = multi
+    ? crossRepoDocumentSchema.parse({
+        schemaVersion: "1.0",
+        findings: await buildCrossRepoFindings(
+          successes.map(({ target, context, document }) => ({
+            name: target.name,
+            ...(target.role ? { role: target.role } : {}),
+            context,
+            document,
+          })),
+        ),
+      }).findings
+    : [];
+
   const outputCode = errors.length
     ? 4
-    : options.failOn === "critical" &&
+    : options.failOn &&
         successes.some((item) =>
           item.document.findings.some(
-            (finding) => finding.severity === "Critical",
+            (finding) =>
+              finding.severity === "Critical" ||
+              (options.failOn === "high" && finding.severity === "High"),
           ),
         )
       ? 1
@@ -235,15 +296,47 @@ async function runScan(
         counts: counts(document),
         status: "ok",
       })),
-      crossRepo: { counts: { High: 0, Medium: 0, Low: 0 } },
+      crossRepo: {
+        counts: {
+          High: crossFindings.filter((finding) => finding.severity === "High")
+            .length,
+          Medium: crossFindings.filter(
+            (finding) => finding.severity === "Medium",
+          ).length,
+          Low: crossFindings.filter((finding) => finding.severity === "Low")
+            .length,
+        },
+      },
       errors,
     });
     await mkdir(out, { recursive: true });
     await writeFile(resolve(out, "index.json"), json(index));
+    if (selected.has("json")) {
+      await writeFile(
+        resolve(out, "cross-repo.json"),
+        json({ schemaVersion: "1.0", findings: crossFindings }),
+      );
+    }
+    if (selected.has("md")) {
+      await writeFile(
+        resolve(out, "summary.md"),
+        `${renderCombinedSummary(
+          index,
+          successes.map(({ target, document }) => ({
+            name: target.name,
+            ...(target.role ? { role: target.role } : {}),
+            document,
+          })),
+          crossFindings,
+        )}\n`,
+      );
+    }
     if (selected.has("notes")) {
       const lines = successes
         .map(({ target, document }) => renderNotes(document, target.name))
         .filter(Boolean);
+      const crossNotes = renderCrossRepoNotes(crossFindings);
+      if (crossNotes) lines.push(crossNotes);
       await writeFile(resolve(out, "notes.txt"), `${lines.join("\n")}\n`);
     }
     if (selected.has("verification")) {
@@ -251,9 +344,17 @@ async function runScan(
         name: target.name,
         document,
       }));
+      const verification = renderCombinedVerification(entries);
+      const firstDataRow =
+        verification.split("\n").filter((line) => line.startsWith("| "))
+          .length - 2;
+      const crossRows = renderCrossRepoVerification(
+        crossFindings,
+        firstDataRow,
+      );
       await writeFile(
         resolve(out, "verification.md"),
-        `${renderCombinedVerification(entries)}\n`,
+        `${verification}${crossRows ? `\n${crossRows}` : ""}\n`,
       );
     }
   }
@@ -265,11 +366,98 @@ async function runScan(
   return outputCode;
 }
 
+function textDiff(path: string, before: string | null, after: string): string {
+  const oldLines = before?.split(/\r?\n/) ?? [];
+  const newLines = after.split(/\r?\n/);
+  const lines = [
+    `--- a/${path}`,
+    `+++ b/${path}`,
+    `@@ -1,${oldLines.length} +1,${newLines.length} @@`,
+  ];
+  for (const line of oldLines) if (line) lines.push(`-${line}`);
+  for (const line of newLines) if (line) lines.push(`+${line}`);
+  return `${lines.join("\n")}\n`;
+}
+
+async function runAgents(
+  targetPath: string,
+  options: AgentOptions,
+  io: CliIO,
+  cwd: string,
+): Promise<number> {
+  if (options.llm !== false)
+    throw new Error("Phase 2 supports only agents --no-llm.");
+  if (options.force && !options.write)
+    throw new Error("--force requires --write.");
+  const config = await readConfig(cwd);
+  const target = resolve(cwd, targetPath);
+  const targetStat = await stat(target);
+  if (!targetStat.isDirectory())
+    throw new Error("The target must be a directory.");
+  const context = createRepoContext(target);
+  const generated = await generateAgentFiles(context, {
+    version,
+    date: new Date().toISOString().slice(0, 10),
+  });
+  const out = resolve(
+    cwd,
+    options.out ??
+      config.outputDir ??
+      `readyrepo-out/${target.split(/[\\/]/).at(-1)}`,
+  );
+  const agentOut = resolve(out, "agents");
+  await mkdir(agentOut, { recursive: true });
+  for (const [path, content] of generated)
+    await writeFile(resolve(agentOut, path), content);
+
+  if (options.write) {
+    const existing = new Map<string, string | null>();
+    for (const path of generated.keys()) {
+      try {
+        existing.set(path, await readFile(resolve(target, path), "utf8"));
+      } catch (error) {
+        if (
+          !(
+            error &&
+            typeof error === "object" &&
+            "code" in error &&
+            error.code === "ENOENT"
+          )
+        )
+          throw error;
+        existing.set(path, null);
+      }
+    }
+    const conflicts = [...existing].filter(([, content]) => content !== null);
+    if (conflicts.length && !options.force) {
+      io.stderr(
+        `Refusing to overwrite existing files: ${conflicts.map(([path]) => path).join(", ")}. Use --force to replace them.\n`,
+      );
+      return 2;
+    }
+    for (const [path, content] of generated) {
+      const parent = resolve(target, path.split("/").slice(0, -1).join("/"));
+      await mkdir(parent, { recursive: true });
+      io.stdout(textDiff(path, existing.get(path) ?? null, content));
+      await writeFile(resolve(target, path), content);
+    }
+  }
+  io.stdout(
+    `readyrepo agents wrote ${generated.size} file(s) to ${options.write ? "target and " : ""}agents/.\n`,
+  );
+  return 0;
+}
+
 // SPEC-AMBIGUITY: `explain` reads <out>/findings.json because SPEC does not define a separate input option.
-async function runExplain(id: string, out: string, io: CliIO): Promise<number> {
+async function runExplain(
+  id: string,
+  out: string,
+  io: CliIO,
+  cwd: string,
+): Promise<number> {
   try {
     const parsed = findingsSchema.parse(
-      JSON.parse(await readFile(resolve(out, "findings.json"), "utf8")),
+      JSON.parse(await readFile(resolve(cwd, out, "findings.json"), "utf8")),
     );
     const finding = parsed.findings.find((candidate) => candidate.id === id);
     if (!finding) {
@@ -293,7 +481,11 @@ async function runExplain(id: string, out: string, io: CliIO): Promise<number> {
   }
 }
 
-export async function runCli(args: string[], io: CliIO): Promise<number> {
+export async function runCli(
+  args: string[],
+  io: CliIO,
+  cwd = process.cwd(),
+): Promise<number> {
   let result = 0;
   const program = new Command()
     .name("readyrepo")
@@ -315,7 +507,7 @@ export async function runCli(args: string[], io: CliIO): Promise<number> {
     )
     .action(async (paths: string[], options: ScanOptions) => {
       try {
-        result = await runScan(paths ?? [], options, io);
+        result = await runScan(paths ?? [], options, io, cwd);
       } catch (error) {
         io.stderr(
           `${error instanceof Error ? error.message : "Scan failed."}\n`,
@@ -328,7 +520,27 @@ export async function runCli(args: string[], io: CliIO): Promise<number> {
     .argument("<id>", "finding ID")
     .requiredOption("--out <directory>", "scan output directory")
     .action(async (id: string, options: { out: string }) => {
-      result = await runExplain(id, options.out, io);
+      result = await runExplain(id, options.out, io, cwd);
+    });
+  program
+    .command("agents")
+    .argument("<target>", "repository path")
+    .option(
+      "--no-llm",
+      "generate deterministic starter files without a provider",
+    )
+    .option("--out <directory>", "output directory")
+    .option("--write", "copy generated files into the target")
+    .option("--force", "overwrite existing target files (requires --write)")
+    .action(async (target: string, options: AgentOptions) => {
+      try {
+        result = await runAgents(target, options, io, cwd);
+      } catch (error) {
+        io.stderr(
+          `${error instanceof Error ? error.message : "Agent generation failed."}\n`,
+        );
+        result = 2;
+      }
     });
   try {
     await program.parseAsync(args, { from: "user" });

@@ -21,6 +21,8 @@
 [ai-readiness] Agent instructions mention a command that is not defined | AGENTS.md:7 | Medium | 0.5-2
 [ai-readiness] A complete verification sequence is not discoverable | `rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' \| rg '^(?:(?:package\.json\|pyproject\.toml\|Makefile\|justfile))$'` → package.json | Medium | 0.5-2
 [ai-readiness] A single-test command is not discoverable | `rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' \| rg '^(?:(?:test\|tests)/.*)$'` → (no output) | Low | 0-0.5
+[ai-readiness] CLAUDE.md does not import the shared agent instructions | `rg -n -F -- '@AGENTS.md' CLAUDE.md` → (no output) | Low | 0-0.5
+[ai-readiness] A setup command is not documented | `rg -n -i --no-heading 'pnpm (install\|i)\|npm (install\|ci)\|yarn\|bun install\|uv sync\|make setup\|just setup' 'AGENTS.md' 'package.json'` → (no output) | Low | 0-0.5
 [ai-readiness] Agent context file present (AGENTS.md) | AGENTS.md:1 | good shape | 0
 [ai-readiness] No legacy .cursorrules file | `rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' \| rg '^(?:\.cursorrules)$'` → (no output) | good shape | 0
 [ai-readiness] Test runner configured | package.json:2 | good shape | 0

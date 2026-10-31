@@ -19,6 +19,18 @@ function quoteValues(value: string): string[] {
 }
 
 function replayRg(command: string, cwd: string): string {
+  if (command.startsWith("rg -il")) {
+    const [pattern, ...paths] = quoteValues(command);
+    try {
+      return execFileSync("rg", ["-i", "-l", pattern ?? "", ...paths], {
+        cwd,
+        encoding: "utf8",
+      }).trimEnd();
+    } catch (error) {
+      if ((error as { status?: number }).status === 1) return "(no output)";
+      throw error;
+    }
+  }
   if (command.includes(" | rg ")) {
     const [inventory, ...filters] = command.split(" | rg ");
     const inventoryArgs = [

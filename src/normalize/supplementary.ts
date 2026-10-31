@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import type { RepoContext } from "../facts/repoContext.js";
 import type { EvidenceItem, Finding } from "../findings/schema.js";
 import { redactLine } from "../security/redaction.js";
@@ -221,6 +222,84 @@ export async function runSupplementaryChecks(
       observation:
         "No test file and manifest combination showed how to run one test file.",
       remediation: "Document a command that runs one test file.",
+      evidence: { kind: "absence", command, result: "(no output)" },
+      reproduce: command,
+    });
+  }
+
+  const agentInstructionFiles = files.filter((path) =>
+    /(?:^|\/)(?:AGENTS\.md|CLAUDE\.md|[^/]+\.mdc)$/i.test(path),
+  );
+  for (const path of agentInstructionFiles) {
+    const text = await context.readText(path);
+    if (text === null) continue;
+    const lines = text.split(/\r?\n/).length - (text.endsWith("\n") ? 1 : 0);
+    const bytes = Buffer.byteLength(text, "utf8");
+    if (lines <= 150 && bytes <= 32 * 1024) continue;
+    const line = lines > 150 ? 151 : 1;
+    issues.push({
+      check: "READY-04",
+      severity: "Low",
+      title: "Agent instruction file is longer than the recommended limit",
+      observation: `${path} has ${lines} lines and ${bytes} bytes; keep each agent instruction file at or below 150 lines and 32 KiB.`,
+      remediation:
+        "Move detailed material to linked documentation and keep agent instructions concise.",
+      evidence: makeEvidence(path, line, text),
+      reproduce: lines > 150 ? `wc -l '${path}'` : `wc -c '${path}'`,
+    });
+  }
+
+  const agentsText = await context.readText("AGENTS.md");
+  const claudeText = await context.readText("CLAUDE.md");
+  if (
+    agentsText !== null &&
+    claudeText !== null &&
+    !claudeText.includes("@AGENTS.md")
+  ) {
+    const command = "rg -n -F -- '@AGENTS.md' CLAUDE.md";
+    issues.push({
+      check: "READY-05",
+      severity: "Low",
+      title: "CLAUDE.md does not import the shared agent instructions",
+      observation:
+        "Both AGENTS.md and CLAUDE.md exist, but CLAUDE.md does not include the shared instructions with @AGENTS.md.",
+      remediation:
+        "Add @AGENTS.md at the beginning of CLAUDE.md or keep one source of truth.",
+      evidence: { kind: "absence", command, result: "(no output)" },
+      reproduce: command,
+    });
+  }
+
+  const setupPattern =
+    /\b(?:pnpm\s+(?:install|i)|npm\s+(?:install|ci)|yarn(?:\s+install)?|bun\s+install|uv\s+sync|make\s+setup|just\s+setup)\b/i;
+  const setupFiles = files.filter((path) =>
+    /^(?:README[^/]*|AGENTS\.md|package\.json|pyproject\.toml|Makefile|justfile)$/i.test(
+      path,
+    ),
+  );
+  const setupMatch = await Promise.all(
+    setupFiles.map(async (path) => {
+      const text = await context.readText(path);
+      if (text === null) return null;
+      const lines = text.split(/\r?\n/);
+      const index = lines.findIndex((line) => setupPattern.test(line));
+      return index >= 0 ? { path, line: index + 1, text } : null;
+    }),
+  );
+  if (!setupMatch.some(Boolean)) {
+    const pattern =
+      "pnpm (install|i)|npm (install|ci)|yarn|bun install|uv sync|make setup|just setup";
+    const command = setupFiles.length
+      ? `rg -n -i --no-heading '${pattern}' ${setupFiles.map((path) => `'${path.replaceAll("'", `'"'\u0022'`)}'`).join(" ")}`
+      : "rg --no-messages --files --hidden --no-ignore -g '!.git/**' | rg '^(?:README[^/]*|AGENTS\\.md|package\\.json|pyproject\\.toml|Makefile|justfile)$'";
+    issues.push({
+      check: "READY-06",
+      severity: "Low",
+      title: "A setup command is not documented",
+      observation:
+        "No common dependency-install or setup command was found in the README, agent instructions or project manifests.",
+      remediation:
+        "Document a verified setup command in the README or project manifest.",
       evidence: { kind: "absence", command, result: "(no output)" },
       reproduce: command,
     });

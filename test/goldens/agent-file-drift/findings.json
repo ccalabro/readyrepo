@@ -675,6 +675,58 @@
       },
       "remediation": "Document a command that runs one test file.",
       "contested": null
+    },
+    {
+      "id": "AIR-L12",
+      "area": "ai-readiness",
+      "title": "CLAUDE.md does not import the shared agent instructions",
+      "observation": "Both AGENTS.md and CLAUDE.md exist, but CLAUDE.md does not include the shared instructions with @AGENTS.md.",
+      "severity": "Low",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg -n -F -- '@AGENTS.md' CLAUDE.md",
+          "result": "(no output)"
+        }
+      ],
+      "reproduce": "rg -n -F -- '@AGENTS.md' CLAUDE.md",
+      "days": {
+        "low": 0,
+        "high": 0.5
+      },
+      "source": {
+        "scanner": "readyrepo",
+        "check": "READY-05"
+      },
+      "remediation": "Add @AGENTS.md at the beginning of CLAUDE.md or keep one source of truth.",
+      "contested": null
+    },
+    {
+      "id": "AIR-L13",
+      "area": "ai-readiness",
+      "title": "A setup command is not documented",
+      "observation": "No common dependency-install or setup command was found in the README, agent instructions or project manifests.",
+      "severity": "Low",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg -n -i --no-heading 'pnpm (install|i)|npm (install|ci)|yarn|bun install|uv sync|make setup|just setup' 'AGENTS.md' 'package.json'",
+          "result": "(no output)"
+        }
+      ],
+      "reproduce": "rg -n -i --no-heading 'pnpm (install|i)|npm (install|ci)|yarn|bun install|uv sync|make setup|just setup' 'AGENTS.md' 'package.json'",
+      "days": {
+        "low": 0,
+        "high": 0.5
+      },
+      "source": {
+        "scanner": "readyrepo",
+        "check": "READY-06"
+      },
+      "remediation": "Document a verified setup command in the README or project manifest.",
+      "contested": null
     }
   ],
   "strengths": [

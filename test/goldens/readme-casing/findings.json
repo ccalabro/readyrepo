@@ -656,6 +656,32 @@
       },
       "remediation": "Document a command that runs one test file.",
       "contested": null
+    },
+    {
+      "id": "AIR-L12",
+      "area": "ai-readiness",
+      "title": "A setup command is not documented",
+      "observation": "No common dependency-install or setup command was found in the README, agent instructions or project manifests.",
+      "severity": "Low",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg -n -i --no-heading 'pnpm (install|i)|npm (install|ci)|yarn|bun install|uv sync|make setup|just setup' 'Readme.md'",
+          "result": "(no output)"
+        }
+      ],
+      "reproduce": "rg -n -i --no-heading 'pnpm (install|i)|npm (install|ci)|yarn|bun install|uv sync|make setup|just setup' 'Readme.md'",
+      "days": {
+        "low": 0,
+        "high": 0.5
+      },
+      "source": {
+        "scanner": "readyrepo",
+        "check": "READY-06"
+      },
+      "remediation": "Document a verified setup command in the README or project manifest.",
+      "contested": null
     }
   ],
   "strengths": [

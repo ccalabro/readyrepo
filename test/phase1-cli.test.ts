@@ -16,7 +16,10 @@ import { dirname, join, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runCli } from "../src/cli.js";
-import { indexSchema } from "../src/findings/schema.js";
+import {
+  crossRepoDocumentSchema,
+  indexSchema,
+} from "../src/findings/schema.js";
 
 const require = createRequire(import.meta.url);
 const fixture = resolve("test/fixtures/py-strong");
@@ -119,7 +122,8 @@ describe("Phase 1 CLI", () => {
         stderr: (text) => stderr.push(text),
       }),
     ).toBe(0);
-    expect(stderr.join("\n")).toContain("founder summary arrives in Phase 2");
+    expect(stderr.join("\n")).toBe("");
+    expect(await readdir(output)).toContain("summary.md");
     const missing = join(dirname(target), "not-a-repo");
     await mkdir(missing);
     expect(
@@ -131,6 +135,75 @@ describe("Phase 1 CLI", () => {
     expect(
       await runCli(["scan", missing], { stdout: () => {}, stderr: () => {} }),
     ).toBe(3);
+  });
+
+  it("writes no-LLM agent files to the output and protects target files until forced", async () => {
+    const target = await makeRepo();
+    const before = await hashTree(target);
+    const output = join(dirname(target), "agent-output");
+    const ioText: string[] = [];
+    const io = {
+      stdout: (text: string) => ioText.push(text),
+      stderr: () => {},
+    };
+    expect(
+      await runCli(["agents", target, "--no-llm", "--out", output], io),
+    ).toBe(0);
+    expect(await readdir(join(output, "agents"))).toEqual([
+      "AGENTS.md",
+      "CLAUDE.md",
+    ]);
+    expect(await hashTree(target)).toBe(before);
+    expect(
+      await runCli(
+        ["agents", target, "--no-llm", "--out", output, "--write"],
+        io,
+      ),
+    ).toBe(2);
+    expect(await hashTree(target)).toBe(before);
+    expect(
+      await runCli(
+        ["agents", target, "--no-llm", "--out", output, "--write", "--force"],
+        io,
+      ),
+    ).toBe(0);
+    expect(ioText.join("\n")).toContain("--- a/AGENTS.md");
+    expect(await hashTree(target)).not.toBe(before);
+  });
+
+  it("uses readyrepo.config.yaml defaults and returns usage error for invalid config", async () => {
+    const target = await makeRepo();
+    const cwd = dirname(target);
+    await writeFile(join(cwd, "readyrepo.config.yaml"), "outputDir: reports\n");
+    expect(
+      await runCli(
+        ["scan", target, "--format", "json"],
+        { stdout: () => {}, stderr: () => {} },
+        cwd,
+      ),
+    ).toBe(0);
+    expect(await readdir(join(cwd, "reports"))).toContain("findings.json");
+    await writeFile(
+      join(cwd, "readyrepo.config.yaml"),
+      "severityOverrides:\n  CI-03: Urgent\n",
+    );
+    expect(
+      await runCli(
+        ["scan", target],
+        { stdout: () => {}, stderr: () => {} },
+        cwd,
+      ),
+    ).toBe(2);
+  });
+
+  it("rejects unsupported fail-on severities as usage errors", async () => {
+    const target = await makeRepo();
+    expect(
+      await runCli(["scan", target, "--fail-on", "urgent"], {
+        stdout: () => {},
+        stderr: () => {},
+      }),
+    ).toBe(2);
   });
 
   it("does not access the network during scan --raw", async () => {
@@ -195,6 +268,18 @@ describe("Phase 1 CLI", () => {
           stderr: () => {},
         }),
       ).toBe(0);
+      expect(
+        await runCli(
+          [
+            "agents",
+            target,
+            "--no-llm",
+            "--out",
+            join(dirname(target), "agents-no-network"),
+          ],
+          { stdout: () => {}, stderr: () => {} },
+        ),
+      ).toBe(0);
       expect(await hashTree(target)).toBe(before);
     } finally {
       for (const restore of restorers.reverse()) restore();
@@ -222,7 +307,7 @@ describe("Phase 1 CLI", () => {
         "--out",
         output,
         "--format",
-        "json,notes,verification",
+        "json,md,notes,verification",
       ],
       io,
     );
@@ -238,6 +323,23 @@ describe("Phase 1 CLI", () => {
     expect(index.errors).toEqual([
       expect.objectContaining({ name: "broken", code: "not-a-git-repo" }),
     ]);
+    const cross = crossRepoDocumentSchema.parse(
+      JSON.parse(await readFile(join(output, "cross-repo.json"), "utf8")),
+    );
+    for (const check of ["AIX-01", "AIX-02", "AIX-03"]) {
+      const finding = cross.findings.find(
+        (item) => item.source.check === check,
+      );
+      expect(finding, `${check} is present`).toBeDefined();
+      for (const repo of finding?.repos ?? []) {
+        expect(finding?.evidence.some((item) => item.repo === repo)).toBe(true);
+      }
+    }
+    const combined = await readFile(join(output, "summary.md"), "utf8");
+    expect(combined).toContain("| broken | — | — | Not scanned |");
+    expect(combined).toContain("## Targets not scanned");
+    expect(combined).toContain("cross-repo · AIX-");
+    expect(combined).toContain("api · AIR-");
     expect(await readFile(join(output, "notes.txt"), "utf8")).toContain(
       "[ai-readiness:api]",
     );
@@ -258,7 +360,7 @@ describe("Phase 1 CLI", () => {
           "--out",
           singleOutput,
           "--format",
-          "json,notes,verification",
+          "json,md,notes,verification",
         ],
         io,
       ),
@@ -289,13 +391,27 @@ describe("Phase 1 CLI", () => {
           "--out",
           output,
           "--format",
-          "json,notes,verification",
+          "json,md,notes,verification",
           "--fail-on",
           "critical",
         ],
         { stdout: () => {}, stderr: () => {} },
       ),
     ).toBe(1);
+    const highOutput = join(dirname(target), "safe-output-high");
+    expect(
+      await runCli(["scan", target, "--out", highOutput, "--fail-on", "high"], {
+        stdout: () => {},
+        stderr: () => {},
+      }),
+    ).toBe(1);
+    const agentOutput = join(dirname(target), "safe-agents");
+    expect(
+      await runCli(["agents", target, "--no-llm", "--out", agentOutput], {
+        stdout: () => {},
+        stderr: () => {},
+      }),
+    ).toBe(0);
     async function inspect(directory: string): Promise<void> {
       for (const name of await readdir(directory)) {
         const path = join(directory, name);
@@ -304,6 +420,8 @@ describe("Phase 1 CLI", () => {
       }
     }
     await inspect(output);
+    await inspect(highOutput);
+    await inspect(join(agentOutput, "agents"));
   });
 
   it("scans a generated 5,000-file repository in under ten seconds", async () => {

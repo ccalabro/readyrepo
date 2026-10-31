@@ -41,6 +41,7 @@ describe("Phase 1 supplementary checks", () => {
     ).toEqual([
       ["READY-02", "Medium"],
       ["READY-03", "Low"],
+      ["READY-06", "Low"],
     ]);
   });
 
