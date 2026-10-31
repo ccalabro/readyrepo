@@ -1,0 +1,8 @@
+{
+  "name": "ts-strong-fixture",
+  "scripts": {
+    "test": "vitest run",
+    "lint": "biome check .",
+    "typecheck": "tsc --noEmit"
+  }
+}

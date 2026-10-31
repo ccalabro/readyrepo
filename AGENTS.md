@@ -1,0 +1,29 @@
+# Agent instructions
+
+## Commands
+
+- Install: `corepack pnpm install`
+- Build: `corepack pnpm build`
+- Test: `corepack pnpm test`
+- Lint and format check: `corepack pnpm lint`
+- Typecheck: `corepack pnpm typecheck`
+
+## Conventions that differ from defaults
+
+- TypeScript is strict, ESM, and uses explicit `.js` import extensions.
+- Keep harness-score's output as the scanner's source data; do not add a readyrepo score.
+- Phase 0 is a read-only scanner spike. Keep changes within the active phase.
+
+## Boundaries
+
+- Never execute code from a scanned repository or write into it.
+- Git access is limited to `rev-parse`, `ls-files`, `log`, and `status --porcelain`.
+- Do not add LLM SDKs until Phase 3.
+- Never print or store matched secret values. Keep private review material out of this repo.
+- Do not publish packages, create release tags, or make this repository public.
+
+## Before you finish
+
+- Run `corepack pnpm lint`, `corepack pnpm typecheck`, `corepack pnpm test`, and `corepack pnpm build`.
+- Check `git status` for generated files and secrets.
+- Confirm scanner output contains no absolute target paths.
