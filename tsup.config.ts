@@ -1,7 +1,10 @@
 import { defineConfig } from "tsup";
 
 export default defineConfig({
-  entry: ["src/cli.ts"],
+  entry: {
+    cli: "src/cli.ts",
+    "generate-schema": "scripts/generate-schema.ts",
+  },
   format: ["esm"],
   target: "node20",
   clean: true,

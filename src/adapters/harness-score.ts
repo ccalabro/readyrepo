@@ -1,5 +1,6 @@
 import { buildReport, TOOL_VERSION } from "harness-score";
 import type { RepoContext } from "../facts/repoContext.js";
+import { sanitizeRawReport } from "../security/redaction.js";
 import type { RawResult, ScannerAdapter } from "./types.js";
 
 // SPEC-AMBIGUITY: SPEC §7.3 mentions CTX-07 twice, but both references map it to Low.
@@ -27,6 +28,6 @@ export const harnessScoreAdapter: ScannerAdapter = {
   version: TOOL_VERSION,
   async run(ctx: RepoContext): Promise<RawResult> {
     const report = buildReport(ctx.root);
-    return stripAbsolutePaths(report, ctx.root) as RawResult;
+    return sanitizeRawReport(stripAbsolutePaths(report, ctx.root)) as RawResult;
   },
 };

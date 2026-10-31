@@ -1,0 +1,7 @@
+{
+  "name": "js-minimal-fixture",
+  "version": "0.1.0",
+  "scripts": {
+    "test": "node --test"
+  }
+}

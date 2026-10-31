@@ -1,0 +1,741 @@
+{
+  "schemaVersion": "1.0",
+  "tool": {
+    "name": "readyrepo",
+    "version": "0.1.0",
+    "mappingVersion": "1"
+  },
+  "scanners": [
+    {
+      "id": "harness-score",
+      "version": "1.8.3",
+      "score": {
+        "earned": 14,
+        "max": 105,
+        "percent": 13
+      },
+      "level": "L0 Unharnessed"
+    }
+  ],
+  "repo": {
+    "name": "readme-casing",
+    "commit": "116fff8d437a6a7e715752087aba570d49a8ec4f",
+    "shallow": false,
+    "dirty": false
+  },
+  "generatedAt": "2026-10-31T00:00:00.000Z",
+  "findings": [
+    {
+      "id": "AIR-M1",
+      "area": "ai-readiness",
+      "title": "Agent context file present (AGENTS.md)",
+      "observation": "No AGENTS.md, CLAUDE.md, or GEMINI.md at repository root, and no .claude/CLAUDE.md or .claude/AGENTS.md project instructions.",
+      "severity": "Medium",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:AGENTS\\.md)$'",
+          "result": "(no output)"
+        }
+      ],
+      "reproduce": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:AGENTS\\.md)$'",
+      "days": {
+        "low": 0.5,
+        "high": 1
+      },
+      "source": {
+        "scanner": "harness-score",
+        "check": "CTX-01"
+      },
+      "remediation": "Create an AGENTS.md at the repository root describing what the project is, how to build/test it, and the conventions agents must follow.",
+      "contested": null
+    },
+    {
+      "id": "AIR-M2",
+      "area": "ai-readiness",
+      "title": "Agent context file is substantive",
+      "observation": "No agent context file to evaluate.",
+      "severity": "Medium",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:AGENTS\\.md)$'",
+          "result": "(no output)"
+        }
+      ],
+      "reproduce": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:AGENTS\\.md)$'",
+      "days": {
+        "low": 0.5,
+        "high": 1
+      },
+      "source": {
+        "scanner": "harness-score",
+        "check": "CTX-02"
+      },
+      "remediation": "Flesh out AGENTS.md: add sections for project overview, build & test commands, architecture, and conventions (aim for 20+ meaningful lines with headings).",
+      "contested": null
+    },
+    {
+      "id": "AIR-L1",
+      "area": "ai-readiness",
+      "title": "Scoped rules in use",
+      "observation": "No scoped rule files found (.cursor/rules, .windsurf/rules, .clinerules, .continue/rules, .github/instructions, .agents/rules, .claude/rules, nested AGENTS.md/CLAUDE.md, …).",
+      "severity": "Low",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:(?:\\.cursor/rules|\\.windsurf/rules|\\.continue/rules|\\.github/instructions|\\.agents/rules|\\.claude/rules)/[^/]+\\.(?:mdc|md)|\\.clinerules))$'",
+          "result": "(no output)"
+        }
+      ],
+      "reproduce": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:(?:\\.cursor/rules|\\.windsurf/rules|\\.continue/rules|\\.github/instructions|\\.agents/rules|\\.claude/rules)/[^/]+\\.(?:mdc|md)|\\.clinerules))$'",
+      "days": {
+        "low": 0,
+        "high": 0.5
+      },
+      "source": {
+        "scanner": "harness-score",
+        "check": "CTX-03"
+      },
+      "remediation": "Add at least one scoped rule file for your AI tool (e.g. .cursor/rules/*.mdc, .windsurf/rules/*.md, .clinerules/*.md, .claude/rules/*.md) or a nested AGENTS.md/CLAUDE.md in a subdirectory, stating the project non-negotiables.",
+      "contested": null
+    },
+    {
+      "id": "AIR-L2",
+      "area": "ai-readiness",
+      "title": "Rules have valid frontmatter",
+      "observation": "No rules found to validate.",
+      "severity": "Low",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:(?:\\.cursor/rules|\\.windsurf/rules|\\.continue/rules|\\.github/instructions|\\.agents/rules|\\.claude/rules)/[^/]+\\.(?:mdc|md)|\\.clinerules))$'",
+          "result": "(no output)"
+        }
+      ],
+      "reproduce": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:(?:\\.cursor/rules|\\.windsurf/rules|\\.continue/rules|\\.github/instructions|\\.agents/rules|\\.claude/rules)/[^/]+\\.(?:mdc|md)|\\.clinerules))$'",
+      "days": {
+        "low": 0,
+        "high": 0.5
+      },
+      "source": {
+        "scanner": "harness-score",
+        "check": "CTX-04"
+      },
+      "remediation": "Give every rule activation metadata in frontmatter (description, globs/trigger/paths/applyTo, or alwaysApply) so the agent knows when to load it.",
+      "contested": null
+    },
+    {
+      "id": "AIR-L3",
+      "area": "ai-readiness",
+      "title": "Rules are scoped, not all always-on",
+      "observation": "No rules found.",
+      "severity": "Low",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:(?:\\.cursor/rules|\\.windsurf/rules|\\.continue/rules|\\.github/instructions|\\.agents/rules|\\.claude/rules)/[^/]+\\.(?:mdc|md)|\\.clinerules))$'",
+          "result": "(no output)"
+        }
+      ],
+      "reproduce": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:(?:\\.cursor/rules|\\.windsurf/rules|\\.continue/rules|\\.github/instructions|\\.agents/rules|\\.claude/rules)/[^/]+\\.(?:mdc|md)|\\.clinerules))$'",
+      "days": {
+        "low": 0,
+        "high": 0.5
+      },
+      "source": {
+        "scanner": "harness-score",
+        "check": "CTX-05"
+      },
+      "remediation": "Scope rules to paths (globs, trigger glob, paths, applyTo) instead of making everything always-on — blanket rules consume context on every request.",
+      "contested": null
+    },
+    {
+      "id": "AIR-L4",
+      "area": "ai-readiness",
+      "title": "No bloated rules (≤500 lines each)",
+      "observation": "No rules found.",
+      "severity": "Low",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:(?:\\.cursor/rules|\\.windsurf/rules|\\.continue/rules|\\.github/instructions|\\.agents/rules|\\.claude/rules)/[^/]+\\.(?:mdc|md)|\\.clinerules))$'",
+          "result": "(no output)"
+        }
+      ],
+      "reproduce": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:(?:\\.cursor/rules|\\.windsurf/rules|\\.continue/rules|\\.github/instructions|\\.agents/rules|\\.claude/rules)/[^/]+\\.(?:mdc|md)|\\.clinerules))$'",
+      "days": {
+        "low": 0,
+        "high": 0.5
+      },
+      "source": {
+        "scanner": "harness-score",
+        "check": "CTX-06"
+      },
+      "remediation": "Split rules longer than 500 lines into focused, scoped rules or move procedural content into a skill — huge rules crowd out task context.",
+      "contested": null
+    },
+    {
+      "id": "AIR-L5",
+      "area": "ai-readiness",
+      "title": "README present",
+      "observation": "No README.md at repository root.",
+      "severity": "Low",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:README\\.md)$'",
+          "result": "(no output)"
+        }
+      ],
+      "reproduce": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:README\\.md)$'",
+      "days": {
+        "low": 0,
+        "high": 0.5
+      },
+      "source": {
+        "scanner": "harness-score",
+        "check": "CTX-07"
+      },
+      "remediation": "Add a README.md — agents (and humans) use it as the first orientation document.",
+      "contested": {
+        "by": "readyrepo",
+        "evidence": [
+          {
+            "kind": "file",
+            "path": "Readme.md",
+            "line": 1,
+            "excerpt": "# Case-only README fixture"
+          }
+        ]
+      }
+    },
+    {
+      "id": "AIR-H1",
+      "area": "ai-readiness",
+      "title": "Test runner configured",
+      "observation": "No test runner configuration or test script detected.",
+      "severity": "High",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:package\\.json|pyproject\\.toml|Makefile|justfile))$'",
+          "result": "(no output)"
+        }
+      ],
+      "reproduce": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:package\\.json|pyproject\\.toml|Makefile|justfile))$'",
+      "days": {
+        "low": 2,
+        "high": 5
+      },
+      "source": {
+        "scanner": "harness-score",
+        "check": "SNS-01"
+      },
+      "remediation": "Wire up a test runner (vitest/jest, pytest, go test, cargo test, node --test…) with a standard entry point — tests are the strongest feedback sensor an agent can run on its own work.",
+      "contested": null
+    },
+    {
+      "id": "AIR-H2",
+      "area": "ai-readiness",
+      "title": "Linter configured",
+      "observation": "No linter configuration detected.",
+      "severity": "High",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:package\\.json|pyproject\\.toml|Makefile|justfile))$'",
+          "result": "(no output)"
+        }
+      ],
+      "reproduce": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:package\\.json|pyproject\\.toml|Makefile|justfile))$'",
+      "days": {
+        "low": 2,
+        "high": 5
+      },
+      "source": {
+        "scanner": "harness-score",
+        "check": "SNS-02"
+      },
+      "remediation": "Add a linter config (eslint/biome, ruff, golangci-lint, clippy.toml, rubocop…) — linters give the agent instant, deterministic feedback on every edit.",
+      "contested": null
+    },
+    {
+      "id": "AIR-H3",
+      "area": "ai-readiness",
+      "title": "Type checking in place",
+      "observation": "No language ecosystem detected, and no type-checker configuration found.",
+      "severity": "High",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:package\\.json|pyproject\\.toml|Makefile|justfile))$'",
+          "result": "(no output)"
+        }
+      ],
+      "reproduce": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:package\\.json|pyproject\\.toml|Makefile|justfile))$'",
+      "days": {
+        "low": 2,
+        "high": 5
+      },
+      "source": {
+        "scanner": "harness-score",
+        "check": "SNS-03"
+      },
+      "remediation": "Enable static type checking (tsconfig.json with strict: true, mypy/pyright/ty for Python) — typed code is dramatically more harnessable: the compiler catches agent mistakes for free.",
+      "contested": null
+    },
+    {
+      "id": "AIR-L6",
+      "area": "ai-readiness",
+      "title": "Formatter configured",
+      "observation": "No formatter configuration detected.",
+      "severity": "Low",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:package\\.json|pyproject\\.toml|Makefile|justfile))$'",
+          "result": "(no output)"
+        }
+      ],
+      "reproduce": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:package\\.json|pyproject\\.toml|Makefile|justfile))$'",
+      "days": {
+        "low": 0,
+        "high": 0.5
+      },
+      "source": {
+        "scanner": "harness-score",
+        "check": "SNS-04"
+      },
+      "remediation": "Add an auto-formatter (prettier/biome, black or ruff format, gofmt/rustfmt are built-in) — formatting noise in diffs hides real agent mistakes from review.",
+      "contested": null
+    },
+    {
+      "id": "AIR-H4",
+      "area": "ai-readiness",
+      "title": "Test files actually exist",
+      "observation": "No test files detected (*.test.*, *_test.go, test_*.py, tests/ …).",
+      "severity": "High",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:^|/)(?:test|tests)/)$'",
+          "result": "(no output)"
+        }
+      ],
+      "reproduce": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:^|/)(?:test|tests)/)$'",
+      "days": {
+        "low": 2,
+        "high": 5
+      },
+      "source": {
+        "scanner": "harness-score",
+        "check": "SNS-05"
+      },
+      "remediation": "Write at least one real test file — a configured runner with zero tests gives the agent a green light it did not earn.",
+      "contested": null
+    },
+    {
+      "id": "AIR-M3",
+      "area": "ai-readiness",
+      "title": "CI pipeline configured",
+      "observation": "No CI configuration detected (GitHub Actions, GitLab CI, CircleCI…).",
+      "severity": "Medium",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:\\.github/workflows/|\\.circleci/|\\.buildkite/))$'",
+          "result": "(no output)"
+        }
+      ],
+      "reproduce": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:\\.github/workflows/|\\.circleci/|\\.buildkite/))$'",
+      "days": {
+        "low": 0.5,
+        "high": 2
+      },
+      "source": {
+        "scanner": "harness-score",
+        "check": "CI-01"
+      },
+      "remediation": "Add a CI workflow (.github/workflows/ci.yml) — CI is the harness sensor that catches what slipped past local checks, on every push.",
+      "contested": null
+    },
+    {
+      "id": "AIR-H5",
+      "area": "ai-readiness",
+      "title": "CI runs the test suite",
+      "observation": "No CI configuration to inspect.",
+      "severity": "High",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:\\.github/workflows/|\\.circleci/|\\.buildkite/))$'",
+          "result": "(no output)"
+        }
+      ],
+      "reproduce": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:\\.github/workflows/|\\.circleci/|\\.buildkite/))$'",
+      "days": {
+        "low": 2,
+        "high": 5
+      },
+      "source": {
+        "scanner": "harness-score",
+        "check": "CI-02"
+      },
+      "remediation": "Make CI execute the test suite (npm test, pytest, go test…) so no agent-authored change can merge without the sensors firing.",
+      "contested": null
+    },
+    {
+      "id": "AIR-M4",
+      "area": "ai-readiness",
+      "title": "CI runs lint / type checks",
+      "observation": "No CI configuration to inspect.",
+      "severity": "Medium",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:\\.github/workflows/|\\.circleci/|\\.buildkite/))$'",
+          "result": "(no output)"
+        }
+      ],
+      "reproduce": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:\\.github/workflows/|\\.circleci/|\\.buildkite/))$'",
+      "days": {
+        "low": 0.5,
+        "high": 2
+      },
+      "source": {
+        "scanner": "harness-score",
+        "check": "CI-03"
+      },
+      "remediation": "Add lint and typecheck steps to CI — cheap computational sensors belong on every push (\"keep quality left\").",
+      "contested": null
+    },
+    {
+      "id": "AIR-L7",
+      "area": "ai-readiness",
+      "title": "Pre-commit checks installed",
+      "observation": "No pre-commit hook tooling detected.",
+      "severity": "Low",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:\\.pre-commit-config\\.yaml|\\.pre-commit-config\\.yml))$'",
+          "result": "(no output)"
+        }
+      ],
+      "reproduce": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:\\.pre-commit-config\\.yaml|\\.pre-commit-config\\.yml))$'",
+      "days": {
+        "low": 0,
+        "high": 0.5
+      },
+      "source": {
+        "scanner": "harness-score",
+        "check": "CI-04"
+      },
+      "remediation": "Add pre-commit tooling (husky + lint-staged, pre-commit, lefthook) so fast checks run before a commit exists — the earliest possible feedback loop.",
+      "contested": null
+    },
+    {
+      "id": "AIR-L8",
+      "area": "ai-readiness",
+      "title": ".gitignore present",
+      "observation": "No .gitignore at repository root.",
+      "severity": "Low",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:\\.gitignore)$'",
+          "result": "(no output)"
+        }
+      ],
+      "reproduce": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:\\.gitignore)$'",
+      "days": {
+        "low": 0,
+        "high": 0.5
+      },
+      "source": {
+        "scanner": "harness-score",
+        "check": "HYG-01"
+      },
+      "remediation": "Add a .gitignore — agents commit what they see; make sure build output and local state are invisible.",
+      "contested": null
+    },
+    {
+      "id": "AIR-M5",
+      "area": "ai-readiness",
+      "title": ".gitignore covers environment files",
+      "observation": "No .gitignore to inspect.",
+      "severity": "Medium",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:\\.gitignore)$'",
+          "result": "(no output)"
+        }
+      ],
+      "reproduce": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:\\.gitignore)$'",
+      "days": {
+        "low": 0.5,
+        "high": 1
+      },
+      "source": {
+        "scanner": "harness-score",
+        "check": "HYG-02"
+      },
+      "remediation": "Add \".env\" and \".env.*\" to .gitignore so an agent can never stage credentials by accident.",
+      "contested": null
+    },
+    {
+      "id": "AIR-L9",
+      "area": "ai-readiness",
+      "title": "License present",
+      "observation": "No LICENSE file at repository root.",
+      "severity": "Low",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:^(?:LICENSE|LICENCE)(?:\\..*)?$)$'",
+          "result": "(no output)"
+        }
+      ],
+      "reproduce": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:^(?:LICENSE|LICENCE)(?:\\..*)?$)$'",
+      "days": {
+        "low": 0,
+        "high": 0.5
+      },
+      "source": {
+        "scanner": "harness-score",
+        "check": "HYG-05"
+      },
+      "remediation": "Add a LICENSE file — required for open-source distribution and plugin marketplaces.",
+      "contested": null
+    },
+    {
+      "id": "AIR-L10",
+      "area": "ai-readiness",
+      "title": "Skills, subagents, and hooks are incomplete",
+      "observation": "At least one agent skill defined; Skills declare name and description; Explicit workflows/commands defined; Skill descriptions are trigger-worthy; Custom subagent defined; Subagents declare name and description; Hooks configuration present and valid JSON; Hook events and handlers are structurally valid; Gate hook guards risky operations; Feedback hook observes agent output; Hook scripts exist in the repository are missing or incomplete.",
+      "severity": "Low",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:SKILL\\.md|skill\\.md))$'",
+          "result": "(no output)"
+        },
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:SKILL\\.md)$'",
+          "result": "(no output)"
+        },
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:commands|workflows|prompts)/)$'",
+          "result": "(no output)"
+        },
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:SKILL\\.md)$'",
+          "result": "(no output)"
+        },
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:agents/[^/]+\\.md)$'",
+          "result": "(no output)"
+        },
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:agents/[^/]+\\.md)$'",
+          "result": "(no output)"
+        },
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:hooks\\.json|settings\\.json|config\\.json))$'",
+          "result": "(no output)"
+        },
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:hooks\\.json|settings\\.json|config\\.json))$'",
+          "result": "(no output)"
+        },
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:hooks\\.json|settings\\.json|config\\.json))$'",
+          "result": "(no output)"
+        },
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:hooks\\.json|settings\\.json|config\\.json))$'",
+          "result": "(no output)"
+        },
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:hooks\\.json|settings\\.json|config\\.json))$'",
+          "result": "(no output)"
+        }
+      ],
+      "reproduce": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:SKILL\\.md|skill\\.md))$'",
+      "days": {
+        "low": 0,
+        "high": 1
+      },
+      "source": {
+        "scanner": "harness-score",
+        "check": "SKL-*/AGT-*/HKS-*"
+      },
+      "remediation": "Create a SKILL.md under your tool skills directory (.cursor/skills/, .claude/skills/, .devin/skills/, or .agents/skills/) packaging a procedural workflow the agent should follow on demand. Add frontmatter with name: and description: to every SKILL.md — the agent decides whether to load a skill from those two fields alone. Add explicit workflow/command entry points (.cursor/commands/, .windsurf/workflows/, .claude/commands/, .continue/prompts/, …) for workflows you trigger intentionally. Write sk",
+      "contested": null
+    },
+    {
+      "id": "AIR-M6",
+      "area": "ai-readiness",
+      "title": "A complete verification sequence is not discoverable",
+      "observation": "A test, lint, and type-check command could not all be found in the project manifests.",
+      "severity": "Medium",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:package\\.json|pyproject\\.toml|Makefile|justfile))$'",
+          "result": "(no output)"
+        }
+      ],
+      "reproduce": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:package\\.json|pyproject\\.toml|Makefile|justfile))$'",
+      "days": {
+        "low": 0.5,
+        "high": 2
+      },
+      "source": {
+        "scanner": "readyrepo",
+        "check": "READY-02"
+      },
+      "remediation": "Add discoverable test, lint, and type-check commands to the project manifests.",
+      "contested": null
+    },
+    {
+      "id": "AIR-L11",
+      "area": "ai-readiness",
+      "title": "A single-test command is not discoverable",
+      "observation": "No test file and manifest combination showed how to run one test file.",
+      "severity": "Low",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:test|tests)/.*)$'",
+          "result": "(no output)"
+        }
+      ],
+      "reproduce": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:test|tests)/.*)$'",
+      "days": {
+        "low": 0,
+        "high": 0.5
+      },
+      "source": {
+        "scanner": "readyrepo",
+        "check": "READY-03"
+      },
+      "remediation": "Document a command that runs one test file.",
+      "contested": null
+    }
+  ],
+  "strengths": [
+    {
+      "title": "No legacy .cursorrules file",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:\\.cursorrules)$'",
+          "result": "(no output)"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "CTX-08"
+      }
+    },
+    {
+      "title": "No unprotected .env files in the tree",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:^|/)\\.env(?:\\.[^/]+)?$)$' | rg -v '(^|/)\\.env\\.(?:example|sample)$'",
+          "result": "(no output)"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "HYG-03"
+      }
+    },
+    {
+      "title": "MCP configuration free of credentials",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:^|/)(?:\\.mcp\\.json|mcp\\.json)$)$'",
+          "result": "(no output)"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "HYG-04"
+      }
+    },
+    {
+      "title": "No credential signatures in harness files",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:AGENTS\\.md|CLAUDE\\.md|SKILL\\.md|hooks\\.json|settings\\.json))$'",
+          "result": "(no output)"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "HYG-06"
+      }
+    },
+    {
+      "title": "Dependency lockfile committed",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:lock|\\.lock$))$'",
+          "result": "(no output)"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "HYG-07"
+      }
+    }
+  ],
+  "observations": [],
+  "notAssessed": [
+    "Whether agents produce correct changes on real tasks",
+    "Review culture for agent-written pull requests",
+    "Which data may go to which AI provider",
+    "Runtime behavior and production reliability",
+    "Harness checks not applicable: HYG-08"
+  ]
+}

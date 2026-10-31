@@ -1,0 +1,14 @@
+company: readyrepo-phase1-fixtures
+targets:
+  - name: api
+    path: ../py-strong
+    role: api
+  - name: web
+    path: ../js-minimal
+    role: web
+  - name: shared
+    path: ./shared
+    role: lib
+  - name: broken
+    path: ./broken
+    role: other

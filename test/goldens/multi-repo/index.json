@@ -1,0 +1,108 @@
+{
+  "schemaVersion": "1.0",
+  "tool": {
+    "name": "readyrepo",
+    "version": "0.1.0",
+    "mappingVersion": "1"
+  },
+  "company": "readyrepo-phase1-fixtures",
+  "generatedAt": "2026-10-31T00:00:00.000Z",
+  "repos": [
+    {
+      "name": "api",
+      "role": "api",
+      "dir": "api",
+      "commit": "19e3a65a53f971861b7e92ab686b4293fbdefa85",
+      "shallow": false,
+      "dirty": false,
+      "scanners": [
+        {
+          "id": "harness-score",
+          "version": "1.8.3",
+          "score": {
+            "earned": 49,
+            "max": 105,
+            "percent": 47
+          },
+          "level": "L0 Unharnessed"
+        }
+      ],
+      "counts": {
+        "Critical": 0,
+        "High": 0,
+        "Medium": 2,
+        "Low": 9
+      },
+      "status": "ok"
+    },
+    {
+      "name": "web",
+      "role": "web",
+      "dir": "web",
+      "commit": "45aa5c3580d015d4a157bbcf8fd5da07c686e68b",
+      "shallow": false,
+      "dirty": false,
+      "scanners": [
+        {
+          "id": "harness-score",
+          "version": "1.8.3",
+          "score": {
+            "earned": 18,
+            "max": 105,
+            "percent": 17
+          },
+          "level": "L0 Unharnessed"
+        }
+      ],
+      "counts": {
+        "Critical": 0,
+        "High": 2,
+        "Medium": 9,
+        "Low": 10
+      },
+      "status": "ok"
+    },
+    {
+      "name": "shared",
+      "role": "lib",
+      "dir": "shared",
+      "commit": "98dc3b2157772735cdf3fb952648e6063722befc",
+      "shallow": false,
+      "dirty": false,
+      "scanners": [
+        {
+          "id": "harness-score",
+          "version": "1.8.3",
+          "score": {
+            "earned": 14,
+            "max": 105,
+            "percent": 13
+          },
+          "level": "L0 Unharnessed"
+        }
+      ],
+      "counts": {
+        "Critical": 0,
+        "High": 5,
+        "Medium": 6,
+        "Low": 11
+      },
+      "status": "ok"
+    }
+  ],
+  "crossRepo": {
+    "counts": {
+      "High": 0,
+      "Medium": 0,
+      "Low": 0
+    }
+  },
+  "errors": [
+    {
+      "name": "broken",
+      "path": "broken",
+      "code": "not-a-git-repo",
+      "message": "No .git directory found or repository is unreadable"
+    }
+  ]
+}

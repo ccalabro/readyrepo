@@ -1,0 +1,6 @@
+{
+  "name": "agent-file-drift-fixture",
+  "scripts": {
+    "test": "vitest run"
+  }
+}
