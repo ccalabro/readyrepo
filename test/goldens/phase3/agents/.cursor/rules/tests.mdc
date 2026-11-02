@@ -1,0 +1,10 @@
+---
+description: Use deterministic tests.
+globs:
+  - test/**/*.test.ts
+alwaysApply: false
+---
+
+<!-- Drafted by readyrepo v0.1.0 on 2026-11-02. Review and edit before committing. -->
+
+Use deterministic tests. (`test/greet.test.ts:1`)

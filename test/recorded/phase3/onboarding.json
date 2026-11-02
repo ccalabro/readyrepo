@@ -1,0 +1,74 @@
+{
+  "purpose": {
+    "text": "A small TypeScript service with a test runner.",
+    "sources": [{ "path": "README.md", "line": 2 }]
+  },
+  "components": [
+    {
+      "name": "Entry point",
+      "path": "src/index.ts",
+      "responsibility": "Exports the service entry point."
+    }
+  ],
+  "flows": [
+    {
+      "title": "Run tests",
+      "steps": [
+        {
+          "text": "The test script invokes Vitest.",
+          "path": "package.json",
+          "line": 4
+        },
+        {
+          "text": "The test file exercises the greeting function.",
+          "path": "test/greet.test.ts",
+          "line": 1
+        }
+      ]
+    }
+  ],
+  "externalServices": [],
+  "readingPath": [
+    { "path": "README.md", "reason": "Start with the project overview." },
+    { "path": "package.json", "reason": "Review the available scripts." },
+    { "path": "src/index.ts", "reason": "Find the entry point." },
+    { "path": "src/greet.ts", "reason": "Read the small implementation." },
+    { "path": "test/greet.test.ts", "reason": "See the test style." },
+    {
+      "path": ".github/workflows/ci.yml",
+      "reason": "Review continuous integration."
+    },
+    { "path": "AGENTS.md", "reason": "Read repository guidance." },
+    { "path": ".gitignore", "reason": "Check ignored files." }
+  ],
+  "firstTasks": [
+    { "findingId": "AIR-M1", "text": "Keep the agent instructions focused." }
+  ],
+  "whoToAsk": "Ask the project maintainer.",
+  "decisions": [
+    {
+      "title": "Use TypeScript",
+      "context": "The sources and package scripts use TypeScript.",
+      "decision": "Keep new service code in TypeScript.",
+      "consequences": "Contributors should follow the existing compiler setup.",
+      "sources": [{ "path": "package.json" }, { "path": "src/index.ts" }]
+    },
+    {
+      "title": "Use Vitest",
+      "context": "The package test script invokes Vitest.",
+      "decision": "Use Vitest for new tests.",
+      "consequences": "Tests can share the current runner configuration.",
+      "sources": [{ "path": "package.json" }, { "path": "test/greet.test.ts" }]
+    },
+    {
+      "title": "Run checks in CI",
+      "context": "The workflow contains verification steps.",
+      "decision": "Keep required checks in the workflow.",
+      "consequences": "Pull requests receive automated feedback.",
+      "sources": [
+        { "path": ".github/workflows/ci.yml" },
+        { "path": "package.json" }
+      ]
+    }
+  ]
+}

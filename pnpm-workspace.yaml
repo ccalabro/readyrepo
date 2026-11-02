@@ -2,3 +2,9 @@ packages: []
 
 allowBuilds:
   esbuild: true
+
+minimumReleaseAgeExclude:
+  - "@ai-sdk/gateway@3.0.227"
+  - "@ai-sdk/openai-compatible@2.0.89"
+  - "@ai-sdk/xai@3.0.148"
+  - ai@6.0.321

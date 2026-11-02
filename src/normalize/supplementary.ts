@@ -52,6 +52,8 @@ function commandExists(
   scripts: Record<string, string>,
   pyproject: string,
   files: string[],
+  makefile = "",
+  justfile = "",
 ): boolean {
   const tokens = command.replace(/^\$\s*/, "").split(/\s+/);
   const [tool, ...args] = tokens;
@@ -82,10 +84,33 @@ function commandExists(
   }
   if (tool === "make" || tool === "just") {
     const target = args[0];
-    const file = files.includes(tool === "make" ? "Makefile" : "justfile");
-    return Boolean(file && target);
+    const text = tool === "make" ? makefile : justfile;
+    return Boolean(
+      target &&
+        files.includes(tool === "make" ? "Makefile" : "justfile") &&
+        new RegExp(
+          `^${target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*:`,
+          "m",
+        ).test(text),
+    );
   }
   return false;
+}
+
+export async function isDocumentedCommand(
+  context: RepoContext,
+  command: string,
+): Promise<boolean> {
+  const files = await context.listFiles();
+  const scripts = packageScripts(await context.readText("package.json"));
+  return commandExists(
+    command,
+    scripts,
+    (await context.readText("pyproject.toml")) ?? "",
+    files,
+    (await context.readText("Makefile")) ?? "",
+    (await context.readText("justfile")) ?? "",
+  );
 }
 
 function hasTool(
@@ -143,6 +168,8 @@ export async function runSupplementaryChecks(
   const files = await context.listFiles();
   const packageText = await context.readText("package.json");
   const pythonText = (await context.readText("pyproject.toml")) ?? "";
+  const makefile = (await context.readText("Makefile")) ?? "";
+  const justfile = (await context.readText("justfile")) ?? "";
   const scripts = packageScripts(packageText);
   const agentFiles = files.filter((path) =>
     /^(?:AGENTS\.md|CLAUDE\.md|\.cursor\/rules\/.*\.mdc|\.github\/instructions\/.*\.md|\.windsurf\/rules\/.*\.md)$/i.test(
@@ -155,7 +182,15 @@ export async function runSupplementaryChecks(
     if (text !== null) mentioned.push(...readCommands(file, text));
   }
   const invalidCommands = mentioned.filter(
-    (command) => !commandExists(command.command, scripts, pythonText, files),
+    (command) =>
+      !commandExists(
+        command.command,
+        scripts,
+        pythonText,
+        files,
+        makefile,
+        justfile,
+      ),
   );
 
   const issues: Array<{

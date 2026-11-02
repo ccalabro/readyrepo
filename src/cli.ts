@@ -1,7 +1,8 @@
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { relative, resolve } from "node:path";
+import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
-import { Command, CommanderError } from "commander";
+import { Command, CommanderError, Option } from "commander";
 import { harnessScoreAdapter } from "./adapters/harness-score.js";
 import type { ReadyRepoConfig } from "./config.js";
 import { applySeverityOverrides, parseReadyRepoConfig } from "./config.js";
@@ -19,11 +20,28 @@ import {
   type IndexDocument,
   indexSchema,
 } from "./findings/schema.js";
+import { generateAgentAdditions } from "./llm/agentLlm.js";
 import { generateAgentFiles } from "./llm/agents.js";
+import { generateOnboardingContent } from "./llm/docs.js";
+import {
+  createLlmProvider,
+  type LlmProvider,
+  type ProviderName,
+} from "./llm/provider.js";
+import { redactModelOutput, selectSendableFiles } from "./llm/redact.js";
+import { agentAdditionSchema, onboardingSchema } from "./llm/schemas.js";
+import { verifyCitations } from "./llm/verifier.js";
 import { buildFindingsDocument } from "./normalize/normalize.js";
 import { renderCombinedSummary } from "./render/combinedSummary.js";
 import { renderConsole } from "./render/console.js";
 import { renderNotes } from "./render/notes.js";
+import {
+  buildModuleDiagram,
+  commandLinesFromAgentFile,
+  renderAgentAdditions,
+  renderGenerationRecord,
+  renderOnboardingDocs,
+} from "./render/onboarding.js";
 import { renderSummary } from "./render/summary.js";
 import {
   renderCombinedVerification,
@@ -42,7 +60,16 @@ const knownFormats = new Set(["json", "md", "notes", "verification"]);
 export interface CliIO {
   stdout(text: string): void;
   stderr(text: string): void;
+  confirm?(question: string): Promise<boolean>;
 }
+
+export interface CliDependencies {
+  createProvider(provider: ProviderName, model: string): LlmProvider;
+}
+
+const defaultCliDependencies: CliDependencies = {
+  createProvider: createLlmProvider,
+};
 
 interface ScanOptions {
   raw?: boolean;
@@ -54,9 +81,17 @@ interface ScanOptions {
 
 interface AgentOptions {
   llm?: boolean;
+  provider?: ProviderName;
+  model?: string;
+  dryRun?: boolean;
+  yes?: boolean;
   out?: string;
   write?: boolean;
   force?: boolean;
+}
+
+interface DocsOptions extends Omit<AgentOptions, "llm"> {
+  decisions?: boolean;
 }
 
 interface ScannedTarget {
@@ -379,23 +414,290 @@ function textDiff(path: string, before: string | null, after: string): string {
   return `${lines.join("\n")}\n`;
 }
 
+function credentialFindingPaths(
+  findings: FindingsDocument["findings"],
+  files: string[],
+): string[] {
+  const paths = new Set<string>();
+  for (const finding of findings) {
+    if (
+      finding.severity !== "Critical" ||
+      !/credential|secret|token|api key/i.test(
+        `${finding.title} ${finding.observation}`,
+      )
+    )
+      continue;
+    for (const item of finding.evidence) {
+      if (item.kind === "file") paths.add(item.path);
+      if (item.kind === "command" || item.kind === "absence")
+        for (const path of files)
+          if (item.result.includes(path)) paths.add(path);
+    }
+  }
+  return [...paths];
+}
+
+async function writeGeneration(
+  target: string,
+  out: string,
+  folder: string,
+  generated: Map<string, string>,
+  manifest: string,
+  options: AgentOptions | DocsOptions,
+  io: CliIO,
+): Promise<number> {
+  const destination = resolve(out, folder);
+  const existing = new Map<string, string | null>();
+  if (options.write) {
+    for (const path of generated.keys()) {
+      try {
+        existing.set(path, await readFile(resolve(target, path), "utf8"));
+      } catch (error) {
+        if (
+          !(
+            error &&
+            typeof error === "object" &&
+            "code" in error &&
+            error.code === "ENOENT"
+          )
+        )
+          throw error;
+        existing.set(path, null);
+      }
+    }
+    const conflicts = [...existing].filter(([, content]) => content !== null);
+    if (conflicts.length && !options.force) {
+      io.stderr(
+        `Refusing to overwrite existing files: ${conflicts.map(([path]) => path).join(", ")}. Use --force to replace them.\n`,
+      );
+      return 2;
+    }
+  }
+  await mkdir(destination, { recursive: true });
+  for (const [path, content] of generated) {
+    const outputPath = resolve(destination, path);
+    await mkdir(resolve(outputPath, ".."), { recursive: true });
+    await writeFile(outputPath, content);
+    if (options.write) {
+      const targetPath = resolve(target, path);
+      await mkdir(resolve(targetPath, ".."), { recursive: true });
+      io.stdout(textDiff(path, existing.get(path) ?? null, content));
+      await writeFile(targetPath, content);
+    }
+  }
+  await writeFile(resolve(out, "GENERATED.md"), manifest);
+  return 0;
+}
+
+async function runLlmGeneration(
+  kind: "agents" | "docs",
+  targetPath: string,
+  options: AgentOptions | DocsOptions,
+  io: CliIO,
+  cwd: string,
+  dependencies: CliDependencies,
+): Promise<number> {
+  if (options.force && !options.write)
+    throw new Error("--force requires --write.");
+  if (!options.provider) throw new Error("--provider is required.");
+  if (!options.model?.trim()) throw new Error("--model is required.");
+  const config = await readConfig(cwd);
+  const target = resolve(cwd, targetPath);
+  if (!(await stat(target)).isDirectory())
+    throw new Error("The target must be a directory.");
+  const context = createRepoContext(target);
+  const scanned = await scanTarget(
+    { name: target.split(/[\\/]/).at(-1) ?? "repository", path: target },
+    config,
+  );
+  const files = await context.listFiles();
+  const selected = await selectSendableFiles(
+    context,
+    config.sendAllowlist,
+    credentialFindingPaths(scanned.document.findings, files),
+  );
+  const estimateInput = JSON.stringify({
+    files: selected.files,
+    findings: scanned.document.findings.map(({ id, title, severity }) => ({
+      id,
+      title,
+      severity,
+    })),
+  });
+  const tokenEstimate = Math.ceil(estimateInput.length / 4);
+  io.stdout(`Files included in provider input (${selected.files.length}):\n`);
+  for (const file of selected.files) io.stdout(`- ${file.path}\n`);
+  io.stdout(`Estimated input tokens: about ${tokenEstimate}\n`);
+  if (options.dryRun) return 0;
+
+  const provider = dependencies.createProvider(options.provider, options.model);
+  if (!options.yes) {
+    if (!io.confirm) {
+      io.stderr(
+        "This session is non-interactive; rerun with --yes to send these files.\n",
+      );
+      return 2;
+    }
+    if (
+      !(await io.confirm(
+        `Send ${selected.files.length} files (about ${tokenEstimate} tokens) to ${options.provider}? [y/N] `,
+      ))
+    ) {
+      io.stdout("Cancelled; no files were sent.\n");
+      return 0;
+    }
+  }
+
+  const date = new Date().toISOString().slice(0, 10);
+  const baseAgents = await generateAgentFiles(context, { version, date });
+  let generated: Map<string, string>;
+  let tokens = { inputTokens: tokenEstimate, outputTokens: 0 };
+  let dropped: Awaited<ReturnType<typeof verifyCitations>>["dropped"] = [];
+  try {
+    if (kind === "agents") {
+      const result = await generateAgentAdditions(
+        provider,
+        selected.files,
+        baseAgents,
+        scanned.document.findings,
+      );
+      const verified = await verifyCitations(
+        redactModelOutput(result.output),
+        context,
+        scanned.document.findings.map(({ id }) => id),
+      );
+      dropped = verified.dropped;
+      const validated = agentAdditionSchema.safeParse(verified.value);
+      if (!validated.success) {
+        io.stderr(
+          "Generated agent content did not pass citation verification; no files were written.\n",
+        );
+        return 2;
+      }
+      generated = renderAgentAdditions(baseAgents, {
+        ...validated.data,
+        version,
+        date,
+      });
+      tokens = {
+        inputTokens: result.usage.inputTokens ?? tokenEstimate,
+        outputTokens: result.usage.outputTokens ?? 0,
+      };
+    } else {
+      const result = await generateOnboardingContent(
+        provider,
+        selected.files,
+        scanned.document.findings,
+        Boolean((options as DocsOptions).decisions),
+      );
+      const safeOutput = redactModelOutput(result.output);
+      if (!(options as DocsOptions).decisions) safeOutput.decisions = [];
+      const verified = await verifyCitations(
+        safeOutput,
+        context,
+        scanned.document.findings.map(({ id }) => id),
+      );
+      dropped = verified.dropped;
+      const validated = onboardingSchema.safeParse(verified.value);
+      if (!validated.success) {
+        io.stderr(
+          "Generated onboarding content did not pass citation verification; no files were written.\n",
+        );
+        return 2;
+      }
+      if (
+        (options as DocsOptions).decisions &&
+        validated.data.decisions.length < 3
+      ) {
+        io.stderr(
+          "Fewer than three verified decision records were returned; no files were written.\n",
+        );
+        return 2;
+      }
+      generated = renderOnboardingDocs(
+        validated.data,
+        await buildModuleDiagram(context),
+        commandLinesFromAgentFile(baseAgents.get("AGENTS.md") ?? ""),
+        {
+          version,
+          date,
+          provider: options.provider,
+          model: options.model,
+          inputTokens: result.usage.inputTokens ?? tokenEstimate,
+          outputTokens: result.usage.outputTokens ?? 0,
+          files: selected.files.map(({ path }) => path),
+          dropped,
+        },
+      );
+      tokens = {
+        inputTokens: result.usage.inputTokens ?? tokenEstimate,
+        outputTokens: result.usage.outputTokens ?? 0,
+      };
+    }
+  } catch {
+    io.stderr(
+      `Provider request or structured output failed for ${options.provider}; no generated files were written.\n`,
+    );
+    return 2;
+  }
+
+  const manifest = renderGenerationRecord({
+    version,
+    date,
+    provider: options.provider,
+    model: options.model,
+    ...tokens,
+    files: selected.files.map(({ path }) => path),
+    dropped,
+  });
+  generated.delete("GENERATED.md");
+  const out = resolve(
+    cwd,
+    options.out ??
+      config.outputDir ??
+      `readyrepo-out/${target.split(/[\\/]/).at(-1)}`,
+  );
+  const written = await writeGeneration(
+    target,
+    out,
+    kind === "agents" ? "agents" : "docs/onboarding",
+    generated,
+    manifest,
+    options,
+    io,
+  );
+  if (written !== 0) return written;
+  io.stdout(
+    `readyrepo ${kind} wrote ${generated.size} file(s) under ${kind === "agents" ? "agents/" : "docs/onboarding/"}.\n`,
+  );
+  return 0;
+}
+
 async function runAgents(
   targetPath: string,
   options: AgentOptions,
   io: CliIO,
   cwd: string,
+  dependencies: CliDependencies,
 ): Promise<number> {
   if (options.llm !== false)
-    throw new Error("Phase 2 supports only agents --no-llm.");
+    return runLlmGeneration(
+      "agents",
+      targetPath,
+      options,
+      io,
+      cwd,
+      dependencies,
+    );
+  if (options.provider || options.model || options.dryRun || options.yes)
+    throw new Error("Provider options cannot be combined with --no-llm.");
   if (options.force && !options.write)
     throw new Error("--force requires --write.");
   const config = await readConfig(cwd);
   const target = resolve(cwd, targetPath);
-  const targetStat = await stat(target);
-  if (!targetStat.isDirectory())
+  if (!(await stat(target)).isDirectory())
     throw new Error("The target must be a directory.");
-  const context = createRepoContext(target);
-  const generated = await generateAgentFiles(context, {
+  const generated = await generateAgentFiles(createRepoContext(target), {
     version,
     date: new Date().toISOString().slice(0, 10),
   });
@@ -409,7 +711,6 @@ async function runAgents(
   await mkdir(agentOut, { recursive: true });
   for (const [path, content] of generated)
     await writeFile(resolve(agentOut, path), content);
-
   if (options.write) {
     const existing = new Map<string, string | null>();
     for (const path of generated.keys()) {
@@ -436,10 +737,10 @@ async function runAgents(
       return 2;
     }
     for (const [path, content] of generated) {
-      const parent = resolve(target, path.split("/").slice(0, -1).join("/"));
-      await mkdir(parent, { recursive: true });
+      const file = resolve(target, path);
+      await mkdir(resolve(file, ".."), { recursive: true });
       io.stdout(textDiff(path, existing.get(path) ?? null, content));
-      await writeFile(resolve(target, path), content);
+      await writeFile(file, content);
     }
   }
   io.stdout(
@@ -485,6 +786,7 @@ export async function runCli(
   args: string[],
   io: CliIO,
   cwd = process.cwd(),
+  dependencies = defaultCliDependencies,
 ): Promise<number> {
   let result = 0;
   const program = new Command()
@@ -529,15 +831,59 @@ export async function runCli(
       "--no-llm",
       "generate deterministic starter files without a provider",
     )
+    .addOption(
+      new Option("--provider <provider>", "LLM provider").choices([
+        "openai",
+        "anthropic",
+        "xai",
+      ]),
+    )
+    .option("--model <id>", "provider model ID")
+    .option("--dry-run", "list files and estimate tokens without sending")
+    .option("--yes", "send without interactive confirmation")
     .option("--out <directory>", "output directory")
     .option("--write", "copy generated files into the target")
     .option("--force", "overwrite existing target files (requires --write)")
     .action(async (target: string, options: AgentOptions) => {
       try {
-        result = await runAgents(target, options, io, cwd);
+        result = await runAgents(target, options, io, cwd, dependencies);
       } catch (error) {
         io.stderr(
           `${error instanceof Error ? error.message : "Agent generation failed."}\n`,
+        );
+        result = 2;
+      }
+    });
+  program
+    .command("docs")
+    .argument("<target>", "repository path")
+    .addOption(
+      new Option("--provider <provider>", "LLM provider").choices([
+        "openai",
+        "anthropic",
+        "xai",
+      ]),
+    )
+    .option("--model <id>", "provider model ID")
+    .option("--dry-run", "list files and estimate tokens without sending")
+    .option("--yes", "send without interactive confirmation")
+    .option("--decisions", "include inferred decision records")
+    .option("--out <directory>", "output directory")
+    .option("--write", "copy generated files into the target")
+    .option("--force", "overwrite existing target files (requires --write)")
+    .action(async (target: string, options: DocsOptions) => {
+      try {
+        result = await runLlmGeneration(
+          "docs",
+          target,
+          options,
+          io,
+          cwd,
+          dependencies,
+        );
+      } catch (error) {
+        io.stderr(
+          `${error instanceof Error ? error.message : "Docs generation failed."}\n`,
         );
         result = 2;
       }
@@ -557,6 +903,21 @@ export async function runCli(
 const noopIO: CliIO = {
   stdout: (text) => process.stdout.write(text),
   stderr: (text) => process.stderr.write(text),
+  ...(process.stdin.isTTY
+    ? {
+        confirm: async (question: string) => {
+          const prompt = createInterface({
+            input: process.stdin,
+            output: process.stdout,
+          });
+          try {
+            return /^y(?:es)?$/i.test((await prompt.question(question)).trim());
+          } finally {
+            prompt.close();
+          }
+        },
+      }
+    : {}),
 };
 if (
   process.argv[1] &&

@@ -1,0 +1,412 @@
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import {
+  cp,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { MockLanguageModelV3 } from "ai/test";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { type CliDependencies, type CliIO, runCli } from "../src/cli.js";
+import type { LlmProvider, ProviderName } from "../src/llm/provider.js";
+
+let temporary: string | undefined;
+
+async function makeRepo(): Promise<string> {
+  temporary = await mkdtemp(join(tmpdir(), "readyrepo-phase3-"));
+  const target = join(temporary, "ts-strong");
+  await cp(resolve("test/fixtures/ts-strong"), target, { recursive: true });
+  for (const args of [
+    ["init", "-q"],
+    ["config", "user.email", "fixture@example.invalid"],
+    ["config", "user.name", "Fixture"],
+    ["add", "."],
+    ["commit", "-qm", "fixture"],
+  ])
+    execFileSync("git", args, { cwd: target });
+  return target;
+}
+
+async function hashTree(root: string): Promise<string> {
+  const hash = createHash("sha256");
+  async function visit(directory: string): Promise<void> {
+    for (const name of (await readdir(directory)).sort()) {
+      const path = join(directory, name);
+      const info = await stat(path);
+      hash.update(name);
+      if (info.isDirectory()) await visit(path);
+      else hash.update(await readFile(path));
+    }
+  }
+  await visit(root);
+  return hash.digest("hex");
+}
+
+function recordedProvider(
+  provider: ProviderName,
+  fixture: string,
+): LlmProvider {
+  return providerForData(
+    provider,
+    readFileSync(resolve(`test/recorded/phase3/${fixture}.json`), "utf8"),
+  );
+}
+
+function providerForData(provider: ProviderName, data: string): LlmProvider {
+  return {
+    provider,
+    modelId: "fixture-model",
+    model: new MockLanguageModelV3({
+      doGenerate: {
+        content: [{ type: "text", text: data }],
+        finishReason: { unified: "stop", raw: "stop" },
+        usage: {
+          inputTokens: {
+            total: 80,
+            noCache: 80,
+            cacheRead: undefined,
+            cacheWrite: undefined,
+          },
+          outputTokens: { total: 25, text: 25, reasoning: undefined },
+        },
+        warnings: [],
+      },
+    }),
+  };
+}
+
+function dependenciesFor(fixture: string): CliDependencies {
+  return { createProvider: (provider) => recordedProvider(provider, fixture) };
+}
+
+function dependenciesForData(data: unknown): CliDependencies {
+  const response = JSON.stringify(data);
+  return { createProvider: (provider) => providerForData(provider, response) };
+}
+
+afterEach(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  if (temporary) await rm(temporary, { recursive: true, force: true });
+  temporary = undefined;
+});
+
+describe("Phase 3 generation CLI", () => {
+  it.each([
+    ["agents", "openai"],
+    ["agents", "anthropic"],
+    ["agents", "xai"],
+    ["docs", "openai"],
+    ["docs", "anthropic"],
+    ["docs", "xai"],
+  ] as const)(
+    "dry-runs %s with %s without sending or writing",
+    async (command, provider) => {
+      const target = await makeRepo();
+      const output = join(temporary ?? "", "out");
+      const before = await hashTree(target);
+      const fetchMock = vi.fn(() => {
+        throw new Error("network request during dry-run");
+      });
+      vi.stubGlobal("fetch", fetchMock);
+      const stdout: string[] = [];
+      const stderr: string[] = [];
+      const io: CliIO = {
+        stdout: (text) => stdout.push(text),
+        stderr: (text) => stderr.push(text),
+      };
+      const code = await runCli(
+        [
+          command,
+          target,
+          "--provider",
+          provider,
+          "--model",
+          "fixture-model",
+          "--dry-run",
+          "--out",
+          output,
+        ],
+        io,
+      );
+      expect(code).toBe(0);
+      expect(stdout.join("")).toContain("Estimated input tokens:");
+      expect(
+        stdout
+          .join("")
+          .split("\n")
+          .filter((line) => line.startsWith("- "))
+          .map((line) => line.slice(2)),
+      ).toEqual([
+        ".github/workflows/ci.yml",
+        "AGENTS.md",
+        "package.json",
+        "src/index.ts",
+        "test/greet.test.ts",
+      ]);
+      expect(stderr).toEqual([]);
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(await hashTree(target)).toBe(before);
+      await expect(stat(output)).rejects.toThrow();
+    },
+  );
+
+  it("reports a missing key by environment variable without attempting a provider call", async () => {
+    vi.stubEnv("XAI_API_KEY", "");
+    const target = await makeRepo();
+    const output: string[] = [];
+    const errors: string[] = [];
+    const code = await runCli(
+      [
+        "agents",
+        target,
+        "--provider",
+        "xai",
+        "--model",
+        "fixture-model",
+        "--yes",
+        "--out",
+        join(temporary ?? "", "out"),
+      ],
+      {
+        stdout: (text) => output.push(text),
+        stderr: (text) => errors.push(text),
+      },
+    );
+    expect(code).toBe(2);
+    expect(errors.join("")).toContain("XAI_API_KEY");
+    expect(JSON.stringify(errors)).not.toContain("fixture-model");
+    expect(output.join("")).toContain("Estimated input tokens:");
+  });
+
+  it("does not send in a non-interactive session without --yes", async () => {
+    const target = await makeRepo();
+    vi.stubEnv("OPENAI_API_KEY", "fixture-key");
+    const errors: string[] = [];
+    const code = await runCli(
+      [
+        "docs",
+        target,
+        "--provider",
+        "openai",
+        "--model",
+        "fixture-model",
+        "--out",
+        join(temporary ?? "", "out"),
+      ],
+      { stdout: () => {}, stderr: (text) => errors.push(text) },
+    );
+    expect(code).toBe(2);
+    expect(errors.join("")).toMatch(/non-interactive.*--yes/i);
+  });
+
+  it("withholds a credential-finding agent file from the dry-run file list", async () => {
+    const target = await makeRepo();
+    const fake = `ghp_${"R".repeat(36)}`;
+    await writeFile(
+      join(target, "AGENTS.md"),
+      `# Instructions\nExample token: ${fake}\n`,
+    );
+    const stdout: string[] = [];
+    const code = await runCli(
+      [
+        "agents",
+        target,
+        "--provider",
+        "openai",
+        "--model",
+        "fixture-model",
+        "--dry-run",
+        "--out",
+        join(temporary ?? "", "secret-out"),
+      ],
+      { stdout: (text) => stdout.push(text), stderr: () => {} },
+    );
+    expect(code).toBe(0);
+    expect(stdout.join("")).not.toContain(fake);
+    expect(stdout.join("")).not.toContain("- AGENTS.md");
+  });
+
+  it("renders verified onboarding docs from recorded structured output without writing to the target", async () => {
+    const target = await makeRepo();
+    await writeFile(join(target, "README.md"), "# Fixture\nA small service.\n");
+    await writeFile(join(target, ".gitignore"), "node_modules\n");
+    await writeFile(
+      join(target, "src/greet.ts"),
+      "export const greet = () => 'hello';\n",
+    );
+    const before = await hashTree(target);
+    const output = join(temporary ?? "", "docs-out");
+    const code = await runCli(
+      [
+        "docs",
+        target,
+        "--provider",
+        "openai",
+        "--model",
+        "fixture-model",
+        "--yes",
+        "--decisions",
+        "--out",
+        output,
+      ],
+      { stdout: () => {}, stderr: () => {} },
+      process.cwd(),
+      dependenciesFor("onboarding"),
+    );
+    expect(code).toBe(0);
+    const architecture = await readFile(
+      join(output, "docs/onboarding/ARCHITECTURE.md"),
+      "utf8",
+    );
+    expect(architecture).toContain("README.md:2");
+    expect(architecture).toContain("```mermaid");
+    expect(
+      await readFile(join(output, "docs/onboarding/FIRST_WEEK.md"), "utf8"),
+    ).toContain("AIR-M1");
+    expect(await readFile(join(output, "GENERATED.md"), "utf8")).toContain(
+      "Provider: openai",
+    );
+    expect(
+      await readFile(join(output, "docs/onboarding/DECISIONS.md"), "utf8"),
+    ).toContain("Inferred, please confirm");
+    expect(await hashTree(target)).toBe(before);
+  });
+
+  it("redacts matched secrets from LLM-generated agent and docs files", async () => {
+    const target = await makeRepo();
+    await writeFile(join(target, "README.md"), "# Fixture\nA small service.\n");
+    await writeFile(join(target, ".gitignore"), "node_modules\n");
+    await writeFile(
+      join(target, "src/greet.ts"),
+      "export const greet = () => 'hello';\n",
+    );
+    const fake = `ghp_${"S".repeat(36)}`;
+    const before = await hashTree(target);
+    const agentData = {
+      conventions: [
+        {
+          text: `Example credential: ${fake}`,
+          sources: [{ path: "src/index.ts", line: 1 }],
+        },
+      ],
+      boundaries: [],
+      claudeNotes: [],
+      cursorRules: [],
+    };
+    const agentOut = join(temporary ?? "", "secret-agents");
+    expect(
+      await runCli(
+        [
+          "agents",
+          target,
+          "--provider",
+          "openai",
+          "--model",
+          "fixture-model",
+          "--yes",
+          "--out",
+          agentOut,
+        ],
+        { stdout: () => {}, stderr: () => {} },
+        process.cwd(),
+        dependenciesForData(agentData),
+      ),
+    ).toBe(0);
+    const agentText = await readFile(
+      join(agentOut, "agents/AGENTS.md"),
+      "utf8",
+    );
+    expect(agentText).not.toContain(fake);
+    expect(agentText).toContain("<redacted: matches github-token>");
+
+    const onboarding = JSON.parse(
+      readFileSync(resolve("test/recorded/phase3/onboarding.json"), "utf8"),
+    );
+    onboarding.purpose.text = `Example credential: ${fake}`;
+    const docsOut = join(temporary ?? "", "secret-docs");
+    expect(
+      await runCli(
+        [
+          "docs",
+          target,
+          "--provider",
+          "openai",
+          "--model",
+          "fixture-model",
+          "--yes",
+          "--out",
+          docsOut,
+        ],
+        { stdout: () => {}, stderr: () => {} },
+        process.cwd(),
+        dependenciesForData(onboarding),
+      ),
+    ).toBe(0);
+    const docsText = await readFile(
+      join(docsOut, "docs/onboarding/ARCHITECTURE.md"),
+      "utf8",
+    );
+    expect(docsText).not.toContain(fake);
+    expect(docsText).toContain("<redacted: matches github-token>");
+    expect(await hashTree(target)).toBe(before);
+  });
+
+  it("refuses agent overwrites without force and prints diffs when force is explicit", async () => {
+    const target = await makeRepo();
+    const before = await hashTree(target);
+    const errors: string[] = [];
+    const refused = await runCli(
+      [
+        "agents",
+        target,
+        "--provider",
+        "openai",
+        "--model",
+        "fixture-model",
+        "--yes",
+        "--write",
+        "--out",
+        join(temporary ?? "", "refused"),
+      ],
+      { stdout: () => {}, stderr: (text) => errors.push(text) },
+      process.cwd(),
+      dependenciesFor("agent-additions"),
+    );
+    expect(refused).toBe(2);
+    expect(errors.join("")).toContain(
+      "Refusing to overwrite existing files: AGENTS.md",
+    );
+    expect(await hashTree(target)).toBe(before);
+
+    const diffs: string[] = [];
+    const forced = await runCli(
+      [
+        "agents",
+        target,
+        "--provider",
+        "openai",
+        "--model",
+        "fixture-model",
+        "--yes",
+        "--write",
+        "--force",
+        "--out",
+        join(temporary ?? "", "forced"),
+      ],
+      { stdout: (text) => diffs.push(text), stderr: () => {} },
+      process.cwd(),
+      dependenciesFor("agent-additions"),
+    );
+    expect(forced).toBe(0);
+    expect(diffs.join("")).toContain("--- a/AGENTS.md");
+    expect(await hashTree(target)).not.toBe(before);
+  });
+});

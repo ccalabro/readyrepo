@@ -1,19 +1,19 @@
 # Privacy and repository access
 
-readyrepo scans files on your machine and creates reports in the output directory you choose. It does not upload scan results or make network requests during `scan`, `explain`, or `agents --no-llm`.
+The local commands `scan`, `explain` and `agents --no-llm` do not make network requests. They read repository files and metadata to produce reports. readyrepo does not execute target code, tests, package-manager scripts or install hooks. By default, output is written outside the target repository.
 
-## What a scan reads
+## Provider-assisted commands
 
-The scanner reads repository files and asks Git for the repository root, current commit, shallow status and working-tree status. It does not run the repository's code, tests, package manager, build scripts or install hooks. A normal scan does not modify the target repository. Report output is written outside the target by default.
+`agents` and `docs` send selected, redacted repository text and a limited list of finding IDs, titles and severities to the chosen OpenAI, Anthropic or xAI model. The CLI requires a provider and model ID. It reads the matching API key from the standard environment variable and never prints it. It does not choose a model automatically.
 
-The raw harness-score report is retained under `raw/`. readyrepo removes the absolute repository root from that report and redacts recognized credential patterns. Evidence excerpts and command results are also redacted when they contain a recognized match. A redaction marker names the rule, never the matched value.
+Run with `--dry-run` first to see the exact file list and an approximate input-token count; no provider call is made. Without `--yes`, the CLI asks for confirmation in an interactive terminal. A non-interactive run without `--yes` stops without sending. `sendAllowlist` restricts the eligible paths further.
 
-## Deterministic agent files
+The input policy excludes git-ignored paths; `.env*` except `.env.example` and `.env.sample`; key, certificate and credential files; `.aws/` and `.ssh/`; files with credential findings; and binary or unreadable files. Environment example files contribute variable names only. Remaining text passes through the credential redactor before it is sent. Generated output is also redacted before it is written.
 
-`agents --no-llm` reads file names, project manifests and agent instructions to identify existing commands and generated/vendor folders. It writes drafts to `<out>/agents/`. It does not call an AI provider or send repository contents anywhere. It only copies files into the target when `--write` is supplied. Existing target files are protected unless `--force` is also supplied; the command prints a diff before writing.
+## Generated content and writes
 
-## Reports and limits
+The model returns structured data validated with Zod. readyrepo checks cited paths and line numbers against the target, finding IDs against the current scan, and commands against documented project scripts and targets. Claims that fail verification are dropped and listed with reasons in `GENERATED.md`. The Mermaid module diagram and command list are built locally.
 
-Reports may contain repository-relative paths, commit identifiers, scanner findings, excerpts and read-only verification commands. Review the output before sharing it. A static scan cannot tell whether a real agent will make correct changes, whether a team reviews agent-written pull requests well, or which information a company permits its staff to send to an AI provider. The scan is a set of leads, not a security audit.
+Generated files and the `GENERATED.md` audit record go under the output directory. The target stays read-only unless `--write` is supplied. That option prints a diff for each file; readyrepo refuses to replace existing files unless `--force` is also supplied. Review generated claims and provider terms before adopting or sharing output.
 
-Phase 3 provider features are not included yet. No file is sent to an AI service by the current commands.
+The scan cannot tell whether agents will produce correct changes on real tasks, whether a team reviews agent-written changes well, or which data a company permits its staff to send to a provider. Findings and generated documents are leads for human review, not a security audit.
