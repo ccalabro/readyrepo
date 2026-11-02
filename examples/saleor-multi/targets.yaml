@@ -1,0 +1,10 @@
+company: saleor
+targets:
+  - name: api
+    path: ./api
+    commit: dfbf13948fa0f71094555fcbbbe4ceccf9ce4eff
+    role: api
+  - name: web
+    path: ./web
+    commit: 9dc500a81983ab0d5718c79ba7d7c84caf08acf1
+    role: web

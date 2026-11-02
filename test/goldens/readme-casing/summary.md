@@ -27,7 +27,7 @@ The scan found 5 High-priority issues that could make agent changes hard to veri
 - **MCP configuration free of credentials**
   - Evidence: `rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:^|/)(?:\.mcp\.json|mcp\.json)$)$'` → (no output)
 - **No credential signatures in harness files**
-  - Evidence: `rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:AGENTS\.md|CLAUDE\.md|SKILL\.md|hooks\.json|settings\.json))$'` → (no output)
+  - Evidence: `rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:^|/)(?:AGENTS\.md|CLAUDE\.md|SKILL\.md|hooks\.json|settings\.json))$'` → (no output)
 - **Dependency lockfile committed**
   - Evidence: `rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:lock|\.lock$))$'` → (no output)
 

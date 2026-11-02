@@ -1,0 +1,713 @@
+{
+  "schemaVersion": "1.0",
+  "tool": {
+    "name": "readyrepo",
+    "version": "0.1.0",
+    "mappingVersion": "1"
+  },
+  "scanners": [
+    {
+      "id": "harness-score",
+      "version": "1.8.3",
+      "score": {
+        "earned": 94,
+        "max": 108,
+        "percent": 87
+      },
+      "level": "L4 Self-correcting"
+    }
+  ],
+  "repo": {
+    "name": "saleor-dashboard",
+    "commit": "9dc500a81983ab0d5718c79ba7d7c84caf08acf1",
+    "shallow": true,
+    "dirty": false
+  },
+  "generatedAt": "2026-11-02T23:35:13.000Z",
+  "findings": [
+    {
+      "id": "AIR-L1",
+      "area": "ai-readiness",
+      "title": "Formatter configured",
+      "observation": "No formatter configuration detected.",
+      "severity": "Low",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg -n -i --no-heading '(?:prettier|biome|black|ruff)' -- 'package.json'",
+          "result": "(no output)"
+        }
+      ],
+      "reproduce": "rg -n -i --no-heading '(?:prettier|biome|black|ruff)' -- 'package.json'",
+      "days": {
+        "low": 0,
+        "high": 0.5
+      },
+      "source": {
+        "scanner": "harness-score",
+        "check": "SNS-04"
+      },
+      "remediation": "Add an auto-formatter (prettier/biome, black or ruff format, gofmt/rustfmt are built-in) — formatting noise in diffs hides real agent mistakes from review.",
+      "contested": null
+    },
+    {
+      "id": "AIR-M1",
+      "area": "ai-readiness",
+      "title": ".gitignore covers environment files",
+      "observation": ".gitignore has no .env pattern.",
+      "severity": "Medium",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "rg -n -i --no-heading '\\.env' -- '.gitignore'",
+          "result": ".gitignore:51:!.env.template"
+        }
+      ],
+      "reproduce": "rg -n -i --no-heading '\\.env' -- '.gitignore'",
+      "days": {
+        "low": 0.5,
+        "high": 1
+      },
+      "source": {
+        "scanner": "harness-score",
+        "check": "HYG-02"
+      },
+      "remediation": "Add \".env\" and \".env.*\" to .gitignore so an agent can never stage credentials by accident.",
+      "contested": null
+    },
+    {
+      "id": "AIR-L2",
+      "area": "ai-readiness",
+      "title": "Skills, subagents, and hooks are incomplete",
+      "observation": "Explicit workflows/commands defined; Custom subagent defined; Subagents declare name and description are missing or incomplete.",
+      "severity": "Low",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": ".claude/skills/saleor-dashboard-github-workflows/SKILL.md",
+          "line": 2,
+          "excerpt": "name: saleor-dashboard-github-workflows"
+        },
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:^|/)(?:\\.cursor|\\.claude|\\.opencode|plugin)/agents/.*\\.md)$'",
+          "result": "(no output)"
+        },
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:^|/)(?:\\.cursor|\\.claude|\\.opencode|plugin)/agents/.*\\.md)$'",
+          "result": "(no output)"
+        }
+      ],
+      "reproduce": "rg -n -F -- 'name: saleor-dashboard-github-workflows' '.claude/skills/saleor-dashboard-github-workflows/SKILL.md'",
+      "days": {
+        "low": 0,
+        "high": 1
+      },
+      "source": {
+        "scanner": "harness-score",
+        "check": "SKL-*/AGT-*/HKS-*"
+      },
+      "remediation": "Add explicit workflow/command entry points (.cursor/commands/, .windsurf/workflows/, .claude/commands/, .continue/prompts/, …) for workflows you trigger intentionally. Create a subagent definition (.cursor/agents/, .claude/agents/, or .opencode/agents/) for a purpose-built delegate (planning, review, release…). Add frontmatter with name: and description: to every subagent definition — the parent agent decides whether to delegate from those two fields alone.",
+      "contested": null
+    },
+    {
+      "id": "AIR-M2",
+      "area": "ai-readiness",
+      "title": "Agent instructions mention a command that is not defined",
+      "observation": "AGENTS.md names `pnpm-workspace.yaml`, but no matching script or project target was found.",
+      "severity": "Medium",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": "AGENTS.md",
+          "line": 42,
+          "excerpt": "- Put dependency overrides in `pnpm-workspace.yaml` under `overrides`, never in"
+        }
+      ],
+      "reproduce": "rg -n -F -- '- Put dependency overrides in `pnpm-workspace.yaml` under `overrides`, never in' 'AGENTS.md'",
+      "days": {
+        "low": 0.5,
+        "high": 2
+      },
+      "source": {
+        "scanner": "readyrepo",
+        "check": "READY-01"
+      },
+      "remediation": "Update the command or add the corresponding script or target.",
+      "contested": null
+    },
+    {
+      "id": "AIR-M3",
+      "area": "ai-readiness",
+      "title": "Agent instructions mention a command that is not defined",
+      "observation": "AGENTS.md names `pnpm.overrides`, but no matching script or project target was found.",
+      "severity": "Medium",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": "AGENTS.md",
+          "line": 43,
+          "excerpt": "  `package.json` under `pnpm.overrides`."
+        }
+      ],
+      "reproduce": "rg -n -F -- '  `package.json` under `pnpm.overrides`.' 'AGENTS.md'",
+      "days": {
+        "low": 0.5,
+        "high": 2
+      },
+      "source": {
+        "scanner": "readyrepo",
+        "check": "READY-01"
+      },
+      "remediation": "Update the command or add the corresponding script or target.",
+      "contested": null
+    },
+    {
+      "id": "AIR-M4",
+      "area": "ai-readiness",
+      "title": "Agent instructions mention a command that is not defined",
+      "observation": "AGENTS.md names `pnpm-lock.yaml`, but no matching script or project target was found.",
+      "severity": "Medium",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": "AGENTS.md",
+          "line": 78,
+          "excerpt": "  `pnpm install` for `pnpm-lock.yaml`, and `pnpm run generate` for GraphQL outputs."
+        }
+      ],
+      "reproduce": "rg -n -F -- '  `pnpm install` for `pnpm-lock.yaml`, and `pnpm run generate` for GraphQL outputs.' 'AGENTS.md'",
+      "days": {
+        "low": 0.5,
+        "high": 2
+      },
+      "source": {
+        "scanner": "readyrepo",
+        "check": "READY-01"
+      },
+      "remediation": "Update the command or add the corresponding script or target.",
+      "contested": null
+    },
+    {
+      "id": "AIR-M5",
+      "area": "ai-readiness",
+      "title": "A complete verification sequence is not discoverable",
+      "observation": "A test, lint, and type-check command could not all be found in the project manifests.",
+      "severity": "Medium",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:package\\.json|pyproject\\.toml|Makefile|justfile))$'",
+          "result": "package.json"
+        }
+      ],
+      "reproduce": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:package\\.json|pyproject\\.toml|Makefile|justfile))$'",
+      "days": {
+        "low": 0.5,
+        "high": 2
+      },
+      "source": {
+        "scanner": "readyrepo",
+        "check": "READY-02"
+      },
+      "remediation": "Add discoverable test, lint, and type-check commands to the project manifests.",
+      "contested": null
+    },
+    {
+      "id": "AIR-L3",
+      "area": "ai-readiness",
+      "title": "CLAUDE.md does not import the shared agent instructions",
+      "observation": "Both AGENTS.md and CLAUDE.md exist, but CLAUDE.md does not include the shared instructions with @AGENTS.md.",
+      "severity": "Low",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg -n -F -- '@AGENTS.md' CLAUDE.md",
+          "result": "(no output)"
+        }
+      ],
+      "reproduce": "rg -n -F -- '@AGENTS.md' CLAUDE.md",
+      "days": {
+        "low": 0,
+        "high": 0.5
+      },
+      "source": {
+        "scanner": "readyrepo",
+        "check": "READY-05"
+      },
+      "remediation": "Add @AGENTS.md at the beginning of CLAUDE.md or keep one source of truth.",
+      "contested": null
+    }
+  ],
+  "strengths": [
+    {
+      "title": "Agent context file present (AGENTS.md)",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": "AGENTS.md",
+          "line": 7,
+          "excerpt": "- Import icons directly from `lucide-react`; Macaw icons are deprecated."
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "CTX-01"
+      }
+    },
+    {
+      "title": "Agent context file is substantive",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "rg --count --no-messages '^' 'AGENTS.md'",
+          "result": "105"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "CTX-02"
+      }
+    },
+    {
+      "title": "Scoped rules in use",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": ".github/instructions/generated-files.instructions.md",
+          "line": 1,
+          "excerpt": "---"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "CTX-03"
+      }
+    },
+    {
+      "title": "Rules have valid frontmatter",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": ".github/instructions/generated-files.instructions.md",
+          "line": 1,
+          "excerpt": "---"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "CTX-04"
+      }
+    },
+    {
+      "title": "Rules are scoped, not all always-on",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": ".github/instructions/generated-files.instructions.md",
+          "line": 1,
+          "excerpt": "---"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "CTX-05"
+      }
+    },
+    {
+      "title": "No bloated rules (≤500 lines each)",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": ".github/instructions/generated-files.instructions.md",
+          "line": 1,
+          "excerpt": "---"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "CTX-06"
+      }
+    },
+    {
+      "title": "README present",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": "README.md",
+          "line": 13,
+          "excerpt": "  <a href=\"https://saleor.io/cloud/talk-to-us?utm_source=github&utm_medium=readme&utm_campaign=repo_dashboard\">Talk to a"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "CTX-07"
+      }
+    },
+    {
+      "title": "No legacy .cursorrules file",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:\\.cursorrules)$'",
+          "result": "(no output)"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "CTX-08"
+      }
+    },
+    {
+      "title": "At least one agent skill defined",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": ".claude/skills/pinact/SKILL.md",
+          "line": 2,
+          "excerpt": "description: |-"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "SKL-01"
+      }
+    },
+    {
+      "title": "Skills declare name and description",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": ".claude/plugins/dashboard-playwright/skills/analyze-failures/SKILL.md",
+          "line": 3,
+          "excerpt": "description: Analyze Playwright E2E test failure reports from CI. Parses merged blob reports, groups similar errors, and"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "SKL-02"
+      }
+    },
+    {
+      "title": "Skill descriptions are trigger-worthy",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": ".claude/plugins/dashboard-playwright/skills/analyze-failures/SKILL.md",
+          "line": 3,
+          "excerpt": "description: Analyze Playwright E2E test failure reports from CI. Parses merged blob reports, groups similar errors, and"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "SKL-04"
+      }
+    },
+    {
+      "title": "Hooks configuration present and valid JSON",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:\\.claude/settings\\.json)$'",
+          "result": ".claude/settings.json"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "HKS-01"
+      }
+    },
+    {
+      "title": "Hook events and handlers are structurally valid",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:\\.claude/settings\\.json)$'",
+          "result": ".claude/settings.json"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "HKS-02"
+      }
+    },
+    {
+      "title": "Gate hook guards risky operations",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:\\.changeset/config\\.json|\\.claude/plugins/dashboard-playwright/hooks/hooks\\.json|\\.claude/settings\\.json|e2e/tsconfig\\.json|e2e-legacy/tsconfig\\.json|scripts/tsconfig\\.json|tsconfig\\.json)$'",
+          "result": ".changeset/config.json\n.claude/plugins/dashboard-playwright/hooks/hooks.json\n.claude/settings.json\ne2e/tsconfig.json\ne2e-legacy/tsconfig.json\nscripts/tsconfig.json\ntsconfig.json"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "HKS-03"
+      }
+    },
+    {
+      "title": "Feedback hook observes agent output",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:\\.changeset/config\\.json|\\.claude/plugins/dashboard-playwright/hooks/hooks\\.json|\\.claude/settings\\.json|e2e/tsconfig\\.json|e2e-legacy/tsconfig\\.json|scripts/tsconfig\\.json|tsconfig\\.json)$'",
+          "result": ".changeset/config.json\n.claude/plugins/dashboard-playwright/hooks/hooks.json\n.claude/settings.json\ne2e/tsconfig.json\ne2e-legacy/tsconfig.json\nscripts/tsconfig.json\ntsconfig.json"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "HKS-04"
+      }
+    },
+    {
+      "title": "Hook scripts exist in the repository",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:\\.changeset/config\\.json|\\.claude/plugins/dashboard-playwright/hooks/hooks\\.json|\\.claude/settings\\.json|e2e/tsconfig\\.json|e2e-legacy/tsconfig\\.json|scripts/tsconfig\\.json|tsconfig\\.json)$'",
+          "result": ".changeset/config.json\n.claude/plugins/dashboard-playwright/hooks/hooks.json\n.claude/settings.json\ne2e/tsconfig.json\ne2e-legacy/tsconfig.json\nscripts/tsconfig.json\ntsconfig.json"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "HKS-05"
+      }
+    },
+    {
+      "title": "Test runner configured",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": "package.json",
+          "line": 5,
+          "excerpt": "    \"type\": \"git\","
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "SNS-01"
+      }
+    },
+    {
+      "title": "Linter configured",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": "eslint.config.mjs",
+          "line": 2,
+          "excerpt": "// Linting, including React Compiler rules, runs in oxlint (see .oxlintrc.json)."
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "SNS-02"
+      }
+    },
+    {
+      "title": "Type checking in place",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": "e2e-legacy/tsconfig.json",
+          "line": 1,
+          "excerpt": "{"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "SNS-03"
+      }
+    },
+    {
+      "title": "Test files actually exist",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": "e2e-legacy/tests/appSmokeTests.spec.ts",
+          "line": 3,
+          "excerpt": "import { APP_SMOKE_DATA, getAppsForCurrentEnv, resolveAppUrl } from \"@data/appSmokeTestData\";"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "SNS-05"
+      }
+    },
+    {
+      "title": "CI pipeline configured",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": ".github/workflows/app-smoke-tests.yml",
+          "line": 1,
+          "excerpt": "name: App smoke tests"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "CI-01"
+      }
+    },
+    {
+      "title": "CI runs the test suite",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": ".github/workflows/app-smoke-tests.yml",
+          "line": 1,
+          "excerpt": "name: App smoke tests"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "CI-02"
+      }
+    },
+    {
+      "title": "CI runs lint / type checks",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": ".github/workflows/app-smoke-tests.yml",
+          "line": 1,
+          "excerpt": "name: App smoke tests"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "CI-03"
+      }
+    },
+    {
+      "title": "Pre-commit checks installed",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:\\.pre-commit-config\\.yaml|\\.pre-commit-config\\.yml))$'",
+          "result": "(no output)"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "CI-04"
+      }
+    },
+    {
+      "title": ".gitignore present",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": ".gitignore",
+          "line": 3,
+          "excerpt": "!.mcp.json"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "HYG-01"
+      }
+    },
+    {
+      "title": "No unprotected .env files in the tree",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:\\.env\\.template)$'",
+          "result": ".env.template"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "HYG-03"
+      }
+    },
+    {
+      "title": "MCP configuration free of credentials",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:\\.mcp\\.json)$'",
+          "result": ".mcp.json"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "HYG-04"
+      }
+    },
+    {
+      "title": "License present",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": "LICENSE",
+          "line": 1,
+          "excerpt": "BSD 3-Clause License"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "HYG-05"
+      }
+    },
+    {
+      "title": "No credential signatures in harness files",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:\\.claude/plugins/dashboard-playwright/hooks/hooks\\.json|\\.claude/plugins/dashboard-playwright/skills/analyze-failures/SKILL\\.md|\\.claude/settings\\.json|\\.claude/skills/pinact/SKILL\\.md|\\.claude/skills/saleor-dashboard-detail-pages/SKILL\\.md|\\.claude/skills/saleor-dashboard-entity-detail/SKILL\\.md|\\.claude/skills/saleor-dashboard-feedback/SKILL\\.md|\\.claude/skills/saleor-dashboard-github-workflows/SKILL\\.md|\\.claude/skills/saleor-dashboard-graphql-batching/SKILL\\.md|\\.claude/skills/saleor-dashboard-loading/SKILL\\.md|\\.claude/skills/saleor-dashboard-microcopy/SKILL\\.md|\\.claude/skills/saleor-dashboard-pr-quality-check/SKILL\\.md|\\.claude/skills/saleor-dashboard-security-audit/SKILL\\.md|\\.claude/skills/saleor-dashboard-smooth-shadow/SKILL\\.md|\\.claude/skills/saleor-dashboard-styles/SKILL\\.md|AGENTS\\.md|src/components/ConditionalFilter/AGENTS\\.md|src/components/ResponsiveTable/AGENTS\\.md)$'",
+          "result": ".claude/plugins/dashboard-playwright/hooks/hooks.json\n.claude/plugins/dashboard-playwright/skills/analyze-failures/SKILL.md\n.claude/settings.json\n.claude/skills/pinact/SKILL.md\n.claude/skills/saleor-dashboard-detail-pages/SKILL.md\n.claude/skills/saleor-dashboard-entity-detail/SKILL.md\n.claude/skills"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "HYG-06"
+      }
+    },
+    {
+      "title": "Dependency lockfile committed",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": "pnpm-lock.yaml",
+          "line": 26,
+          "excerpt": "  \"@vitest/browser\": 4.1.8"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "HYG-07"
+      }
+    },
+    {
+      "title": "MCP config uses env interpolation for credentials",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:\\.mcp\\.json)$'",
+          "result": ".mcp.json"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "HYG-08"
+      }
+    }
+  ],
+  "observations": ["Detected harnesses: claude-code, codex, copilot"],
+  "notAssessed": [
+    "Whether agents produce correct changes on real tasks",
+    "Review culture for agent-written pull requests",
+    "Which data may go to which AI provider",
+    "Runtime behavior and production reliability"
+  ]
+}

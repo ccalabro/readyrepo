@@ -9,7 +9,7 @@ The scan found 1 Critical issue that should be addressed before relying on codin
 
 ## Top findings
 - **No credential signatures in harness files** (AIR-C1, Critical; 0.5–1 engineer-days). AGENTS.md contains what looks like a GitHub token.
-  - Evidence: `rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:AGENTS\.md|CLAUDE\.md|SKILL\.md|hooks\.json|settings\.json))$'` → AGENTS.md
+  - Evidence: `rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:AGENTS\.md)$'` → AGENTS.md
 - **Test runner configured** (AIR-H1, High; 2–5 engineer-days). No test runner configuration or test script detected.
   - Evidence: `rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:package\.json|pyproject\.toml|Makefile|justfile))$'` → (no output)
 - **Linter configured** (AIR-H2, High; 2–5 engineer-days). No linter configuration detected.

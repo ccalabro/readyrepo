@@ -1,0 +1,41 @@
+{
+  "schemaVersion": "1.0",
+  "findings": [
+    {
+      "id": "AIX-L1",
+      "area": "ai-readiness",
+      "title": "Pinned language versions differ across repositories",
+      "observation": "api uses Node >=20 <22; web uses Node >=24 <25.",
+      "severity": "Low",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": "package.json",
+          "line": 5,
+          "excerpt": "    \"node\": \">=20 <22\",",
+          "repo": "api"
+        },
+        {
+          "kind": "file",
+          "path": "package.json",
+          "line": 246,
+          "excerpt": "    \"node\": \">=24 <25\",",
+          "repo": "web"
+        }
+      ],
+      "reproduce": "sed -n '5p' 'package.json'",
+      "days": {
+        "low": 0,
+        "high": 1
+      },
+      "source": {
+        "scanner": "readyrepo",
+        "check": "AIX-05"
+      },
+      "remediation": "Agree on compatible runtime versions where repositories are developed or deployed together.",
+      "contested": null,
+      "repos": ["api", "web"]
+    }
+  ]
+}

@@ -529,7 +529,17 @@
       "evidence": [
         {
           "kind": "absence",
-          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:SKILL\\.md|skill\\.md))$'",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:^|/)(?:SKILL\\.md|skill\\.md))$'",
+          "result": "(no output)"
+        },
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:^|/)SKILL\\.md)$'",
+          "result": "(no output)"
+        },
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:^|/)(?:commands|workflows|prompts)/.*)$'",
           "result": "(no output)"
         },
         {
@@ -539,51 +549,41 @@
         },
         {
           "kind": "absence",
-          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:commands|workflows|prompts)/)$'",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:^|/)(?:\\.cursor|\\.claude|\\.opencode|plugin)/agents/.*\\.md)$'",
           "result": "(no output)"
         },
         {
           "kind": "absence",
-          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:SKILL\\.md)$'",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:^|/)(?:\\.cursor|\\.claude|\\.opencode|plugin)/agents/.*\\.md)$'",
           "result": "(no output)"
         },
         {
           "kind": "absence",
-          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:agents/[^/]+\\.md)$'",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:^|/)(?:hooks\\.json|settings\\.json|config\\.json))$'",
           "result": "(no output)"
         },
         {
           "kind": "absence",
-          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:agents/[^/]+\\.md)$'",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:^|/)(?:hooks\\.json|settings\\.json|config\\.json))$'",
           "result": "(no output)"
         },
         {
           "kind": "absence",
-          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:hooks\\.json|settings\\.json|config\\.json))$'",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:^|/)(?:hooks\\.json|settings\\.json|config\\.json))$'",
           "result": "(no output)"
         },
         {
           "kind": "absence",
-          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:hooks\\.json|settings\\.json|config\\.json))$'",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:^|/)(?:hooks\\.json|settings\\.json|config\\.json))$'",
           "result": "(no output)"
         },
         {
           "kind": "absence",
-          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:hooks\\.json|settings\\.json|config\\.json))$'",
-          "result": "(no output)"
-        },
-        {
-          "kind": "absence",
-          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:hooks\\.json|settings\\.json|config\\.json))$'",
-          "result": "(no output)"
-        },
-        {
-          "kind": "absence",
-          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:hooks\\.json|settings\\.json|config\\.json))$'",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:^|/)(?:hooks\\.json|settings\\.json|config\\.json))$'",
           "result": "(no output)"
         }
       ],
-      "reproduce": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:SKILL\\.md|skill\\.md))$'",
+      "reproduce": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:^|/)(?:SKILL\\.md|skill\\.md))$'",
       "days": {
         "low": 0,
         "high": 1
@@ -722,7 +722,7 @@
       "evidence": [
         {
           "kind": "absence",
-          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:AGENTS\\.md|CLAUDE\\.md|SKILL\\.md|hooks\\.json|settings\\.json))$'",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:^|/)(?:AGENTS\\.md|CLAUDE\\.md|SKILL\\.md|hooks\\.json|settings\\.json))$'",
           "result": "(no output)"
         }
       ],

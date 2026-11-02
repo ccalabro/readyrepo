@@ -42,6 +42,21 @@ describe("scanner evidence resolution", () => {
     expect(result.evidenceQuality).toBeUndefined();
   });
 
+  it("makes sensitive nested skill paths reproducible", async () => {
+    const path = "fastapi/.agents/skills/fastapi/SKILL.md";
+    const result = await resolveEvidence(
+      check("HYG-06", "Credential signatures in harness files."),
+      context({ [path]: "description: safe\n" }),
+    );
+    expect(result.evidence[0]).toMatchObject({
+      kind: "command",
+      result: path,
+    });
+    expect(
+      result.evidence[0]?.kind === "command" ? result.evidence[0].command : "",
+    ).toContain("fastapi/\\.agents/skills/fastapi/SKILL\\.md");
+  });
+
   it("resolves non-sensitive scanner paths to a file line", async () => {
     const result = await resolveEvidence(
       check("CI-01", "Found: .github/workflows/ci.yml."),

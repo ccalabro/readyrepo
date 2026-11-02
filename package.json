@@ -8,6 +8,14 @@
   "bin": {
     "readyrepo": "dist/cli.js"
   },
+  "files": [
+    "dist",
+    "schema",
+    "LICENSE",
+    "NOTICE",
+    "README.md",
+    "CHANGELOG.md"
+  ],
   "engines": {
     "node": ">=20"
   },

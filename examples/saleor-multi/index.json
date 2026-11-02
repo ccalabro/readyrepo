@@ -1,0 +1,74 @@
+{
+  "schemaVersion": "1.0",
+  "tool": {
+    "name": "readyrepo",
+    "version": "0.1.0",
+    "mappingVersion": "1"
+  },
+  "company": "saleor",
+  "generatedAt": "2026-11-02T23:35:14.730Z",
+  "repos": [
+    {
+      "name": "api",
+      "role": "api",
+      "dir": "api",
+      "commit": "dfbf13948fa0f71094555fcbbbe4ceccf9ce4eff",
+      "shallow": true,
+      "dirty": false,
+      "scanners": [
+        {
+          "id": "harness-score",
+          "version": "1.8.3",
+          "score": {
+            "earned": 83,
+            "max": 105,
+            "percent": 79
+          },
+          "level": "L3 Sensing"
+        }
+      ],
+      "counts": {
+        "Critical": 0,
+        "High": 0,
+        "Medium": 2,
+        "Low": 3
+      },
+      "status": "ok"
+    },
+    {
+      "name": "web",
+      "role": "web",
+      "dir": "web",
+      "commit": "9dc500a81983ab0d5718c79ba7d7c84caf08acf1",
+      "shallow": true,
+      "dirty": false,
+      "scanners": [
+        {
+          "id": "harness-score",
+          "version": "1.8.3",
+          "score": {
+            "earned": 94,
+            "max": 108,
+            "percent": 87
+          },
+          "level": "L4 Self-correcting"
+        }
+      ],
+      "counts": {
+        "Critical": 0,
+        "High": 0,
+        "Medium": 5,
+        "Low": 3
+      },
+      "status": "ok"
+    }
+  ],
+  "crossRepo": {
+    "counts": {
+      "High": 0,
+      "Medium": 0,
+      "Low": 1
+    }
+  },
+  "errors": []
+}

@@ -20,7 +20,7 @@ readyrepo does not create its own readiness score. It preserves the score from h
 
 ## Example output
 
-**[PLACEHOLDER: insert measured summary.md output from a pinned fixture or example.]**
+Pinned public sample: [Express at `1c6f1b0fe4000977b9a7b4f34097e4d527dd9824`](examples/express/). The scan headline is **Ready for coding agents** with 0 Critical, 0 High, 6 Medium and 8 Low findings. For example, `AIR-M1` records the missing root `AGENTS.md` and includes a command that can be rerun from that commit. See the full [summary](examples/express/summary.md), [findings](examples/express/findings.json) and [verification rows](examples/express/verification.md).
 
 ## Multiple repositories
 
@@ -44,7 +44,11 @@ Agent instruction files are useful for concrete commands, repository-specific co
 
 ## Scanner comparison
 
-The tool credits harness-score and keeps its report intact. **[PLACEHOLDER: link the measured scanner comparison after the evaluation is included in the repository.]** See [adapter notes](docs/adapter-notes.md) for the pinned scanner version and report shape.
+The tool credits harness-score and keeps its report intact. The initial scanner comparison was recorded on 2026-10-30. Scanner features and releases have since changed, so that comparison is historical rather than a current ranking. See the [scanner evaluation](docs/scanner-evaluation.md) for the versions, limits and re-run status. readyrepo continues to use harness-score 1.8.3 as its adapter.
+
+**[PLACEHOLDER: real provider runs with model, token counts and cost.]** The Phase 3 implementation used mocked provider responses only; see [the provider run log](docs/llm-runs.md).
+
+**[PLACEHOLDER: measured before/after scan after a maintainer edits the draft.]** See the [before/after workflow](docs/before-after.md).
 
 ## Contributing
 

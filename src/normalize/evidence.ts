@@ -47,41 +47,44 @@ const patterns: Record<
   "CTX-07": { source: "README\\.md", matches: /^README\.md$/ },
   "CTX-08": { source: "\\.cursorrules", matches: /^\.cursorrules$/i },
   "SKL-01": {
-    source: "(?:SKILL\\.md|skill\\.md)",
+    source: "(?:^|/)(?:SKILL\\.md|skill\\.md)",
     matches: /(?:^|\/)SKILL\.md$/i,
   },
-  "SKL-02": { source: "SKILL\\.md", matches: /(?:^|\/)SKILL\.md$/i },
+  "SKL-02": {
+    source: "(?:^|/)SKILL\\.md",
+    matches: /(?:^|\/)SKILL\.md$/i,
+  },
   "SKL-03": {
-    source: "(?:commands|workflows|prompts)/",
+    source: "(?:^|/)(?:commands|workflows|prompts)/.*",
     matches: /(?:commands|workflows|prompts)\//i,
   },
   "SKL-04": { source: "SKILL\\.md", matches: /(?:^|\/)SKILL\.md$/i },
   "AGT-01": {
-    source: "agents/[^/]+\\.md",
+    source: "(?:^|/)(?:\\.cursor|\\.claude|\\.opencode|plugin)/agents/.*\\.md",
     matches: /(?:\.cursor|\.claude|\.opencode|plugin)\/agents\/.*\.md$/i,
   },
   "AGT-02": {
-    source: "agents/[^/]+\\.md",
+    source: "(?:^|/)(?:\\.cursor|\\.claude|\\.opencode|plugin)/agents/.*\\.md",
     matches: /(?:\.cursor|\.claude|\.opencode|plugin)\/agents\/.*\.md$/i,
   },
   "HKS-01": {
-    source: "(?:hooks\\.json|settings\\.json|config\\.json)",
+    source: "(?:^|/)(?:hooks\\.json|settings\\.json|config\\.json)",
     matches: /(?:hooks\.json|settings\.json|config\.json)$/i,
   },
   "HKS-02": {
-    source: "(?:hooks\\.json|settings\\.json|config\\.json)",
+    source: "(?:^|/)(?:hooks\\.json|settings\\.json|config\\.json)",
     matches: /(?:hooks\.json|settings\.json|config\.json)$/i,
   },
   "HKS-03": {
-    source: "(?:hooks\\.json|settings\\.json|config\\.json)",
+    source: "(?:^|/)(?:hooks\\.json|settings\\.json|config\\.json)",
     matches: /(?:hooks\.json|settings\.json|config\.json)$/i,
   },
   "HKS-04": {
-    source: "(?:hooks\\.json|settings\\.json|config\\.json)",
+    source: "(?:^|/)(?:hooks\\.json|settings\\.json|config\\.json)",
     matches: /(?:hooks\.json|settings\.json|config\.json)$/i,
   },
   "HKS-05": {
-    source: "(?:hooks\\.json|settings\\.json|config\\.json)",
+    source: "(?:^|/)(?:hooks\\.json|settings\\.json|config\\.json)",
     matches: /(?:hooks\.json|settings\.json|config\.json)$/i,
   },
   "SNS-01": {
@@ -146,7 +149,7 @@ const patterns: Record<
   },
   "HYG-06": {
     source:
-      "(?:AGENTS\\.md|CLAUDE\\.md|SKILL\\.md|hooks\\.json|settings\\.json)",
+      "(?:^|/)(?:AGENTS\\.md|CLAUDE\\.md|SKILL\\.md|hooks\\.json|settings\\.json)",
     matches: /(?:AGENTS\.md|CLAUDE\.md|SKILL\.md|hooks\.json|settings\.json)$/i,
   },
   "HYG-07": { source: "(?:lock|\\.lock$)", matches: /(?:lock|\.lock$)/i },
@@ -215,13 +218,24 @@ function resolvedPaths(check: ScannerCheck, files: string[]): string[] {
   return hinted ? files.filter((path) => hinted.matches.test(path)) : [];
 }
 
-function formatPathQuery(sourcePattern: string): string {
+function formatPathQuery(sourcePattern: string, paths: string[] = []): string {
+  const pathPattern = paths.length
+    ? paths
+        .map((path) =>
+          Array.from(path, (character) =>
+            ".+*?^$()[]{}|\\".includes(character)
+              ? `\\${character}`
+              : character,
+          ).join(""),
+        )
+        .join("|")
+    : sourcePattern;
   const inventory = `rg ${excludedGlobArgs}`;
   const realEnvExclude =
-    sourcePattern === patterns["HYG-03"]?.source
+    paths.length === 0 && sourcePattern === patterns["HYG-03"]?.source
       ? " | rg -v '(^|/)\\.env\\.(?:example|sample)$'"
       : "";
-  return `${inventory} | rg '^(?:${sourcePattern})$'${realEnvExclude}`;
+  return `${inventory} | rg '^(?:${pathPattern})$'${realEnvExclude}`;
 }
 
 export async function resolveEvidence(
@@ -235,7 +249,7 @@ export async function resolveEvidence(
   if (sensitiveChecks.has(check.id)) {
     const rule = patterns[check.id];
     if (rule) {
-      const command = formatPathQuery(rule.source);
+      const command = formatPathQuery(rule.source, paths);
       const result = paths.length ? paths.join("\n") : "(no output)";
       return {
         evidence: [
@@ -317,7 +331,7 @@ export async function resolveEvidence(
   }
 
   if (hint) {
-    const command = formatPathQuery(hint.source);
+    const command = formatPathQuery(hint.source, paths);
     const result = paths.length ? paths.join("\n") : "(no output)";
     return {
       evidence: [

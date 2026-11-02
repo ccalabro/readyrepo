@@ -1,0 +1,603 @@
+{
+  "schemaVersion": "1.0",
+  "tool": {
+    "name": "readyrepo",
+    "version": "0.1.0",
+    "mappingVersion": "1"
+  },
+  "scanners": [
+    {
+      "id": "harness-score",
+      "version": "1.8.3",
+      "score": {
+        "earned": 83,
+        "max": 105,
+        "percent": 79
+      },
+      "level": "L3 Sensing"
+    }
+  ],
+  "repo": {
+    "name": "saleor",
+    "commit": "dfbf13948fa0f71094555fcbbbe4ceccf9ce4eff",
+    "shallow": true,
+    "dirty": false
+  },
+  "generatedAt": "2026-11-02T23:35:12.059Z",
+  "findings": [
+    {
+      "id": "AIR-L1",
+      "area": "ai-readiness",
+      "title": "Skills, subagents, and hooks are incomplete",
+      "observation": "Explicit workflows/commands defined; Custom subagent defined; Subagents declare name and description; Hooks configuration present and valid JSON; Hook events and handlers are structurally valid; Gate hook guards risky operations; Feedback hook observes agent output; Hook scripts exist in the repository are missing or incomplete.",
+      "severity": "Low",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": ".github/workflows/bump-dependencies.yml",
+          "line": 1,
+          "excerpt": "name: Bump dependencies"
+        },
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:^|/)(?:\\.cursor|\\.claude|\\.opencode|plugin)/agents/.*\\.md)$'",
+          "result": "(no output)"
+        },
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:^|/)(?:\\.cursor|\\.claude|\\.opencode|plugin)/agents/.*\\.md)$'",
+          "result": "(no output)"
+        },
+        {
+          "kind": "command",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:\\.vscode/settings\\.json)$'",
+          "result": ".vscode/settings.json"
+        },
+        {
+          "kind": "command",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:\\.vscode/settings\\.json)$'",
+          "result": ".vscode/settings.json"
+        },
+        {
+          "kind": "command",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:\\.vscode/settings\\.json)$'",
+          "result": ".vscode/settings.json"
+        },
+        {
+          "kind": "command",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:\\.vscode/settings\\.json)$'",
+          "result": ".vscode/settings.json"
+        },
+        {
+          "kind": "command",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:\\.vscode/settings\\.json)$'",
+          "result": ".vscode/settings.json"
+        }
+      ],
+      "reproduce": "rg -n -F -- 'name: Bump dependencies' '.github/workflows/bump-dependencies.yml'",
+      "days": {
+        "low": 0,
+        "high": 1
+      },
+      "source": {
+        "scanner": "harness-score",
+        "check": "SKL-*/AGT-*/HKS-*"
+      },
+      "remediation": "Add explicit workflow/command entry points (.cursor/commands/, .windsurf/workflows/, .claude/commands/, .continue/prompts/, …) for workflows you trigger intentionally. Create a subagent definition (.cursor/agents/, .claude/agents/, or .opencode/agents/) for a purpose-built delegate (planning, review, release…). Add frontmatter with name: and description: to every subagent definition — the parent agent decides whether to delegate from those two fields alone. Create a hooks configuration (.cursor/",
+      "contested": null
+    },
+    {
+      "id": "AIR-M1",
+      "area": "ai-readiness",
+      "title": "Agent instructions mention a command that is not defined",
+      "observation": "AGENTS.md names `@pytest.fixture`, but no matching script or project target was found.",
+      "severity": "Medium",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": "AGENTS.md",
+          "line": 120,
+          "excerpt": "- Prefer using fixtures over mocking. Fixtures are usually within directory \"tests/fixtures\" and are functions decorated"
+        }
+      ],
+      "reproduce": "rg -n -F -- '- Prefer using fixtures over mocking. Fixtures are usually within directory \"tests/fixtures\" and are functions decorated with`@pytest.fixture`' 'AGENTS.md'",
+      "days": {
+        "low": 0.5,
+        "high": 2
+      },
+      "source": {
+        "scanner": "readyrepo",
+        "check": "READY-01"
+      },
+      "remediation": "Update the command or add the corresponding script or target.",
+      "contested": null
+    },
+    {
+      "id": "AIR-M2",
+      "area": "ai-readiness",
+      "title": "Agent instructions mention a command that is not defined",
+      "observation": "AGENTS.md names `@pytest.mark.parametrize`, but no matching script or project target was found.",
+      "severity": "Medium",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": "AGENTS.md",
+          "line": 133,
+          "excerpt": "- Use `@pytest.mark.parametrize` for variations of the same scenario instead of copy/pasting near-identical test bodies."
+        }
+      ],
+      "reproduce": "rg -n -F -- '- Use `@pytest.mark.parametrize` for variations of the same scenario instead of copy/pasting near-identical test bodies. Label each case with a leading `_case` string parameter rather than the `ids=` argument — it keeps the description next to the data and is easier to read and edit:' 'AGENTS.md'",
+      "days": {
+        "low": 0.5,
+        "high": 2
+      },
+      "source": {
+        "scanner": "readyrepo",
+        "check": "READY-01"
+      },
+      "remediation": "Update the command or add the corresponding script or target.",
+      "contested": null
+    },
+    {
+      "id": "AIR-L2",
+      "area": "ai-readiness",
+      "title": "Agent instruction file is longer than the recommended limit",
+      "observation": "AGENTS.md has 663 lines and 30916 bytes; keep each agent instruction file at or below 150 lines and 32 KiB.",
+      "severity": "Low",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": "AGENTS.md",
+          "line": 151
+        }
+      ],
+      "reproduce": "wc -l 'AGENTS.md'",
+      "days": {
+        "low": 0,
+        "high": 0.5
+      },
+      "source": {
+        "scanner": "readyrepo",
+        "check": "READY-04"
+      },
+      "remediation": "Move detailed material to linked documentation and keep agent instructions concise.",
+      "contested": null
+    },
+    {
+      "id": "AIR-L3",
+      "area": "ai-readiness",
+      "title": "CLAUDE.md does not import the shared agent instructions",
+      "observation": "Both AGENTS.md and CLAUDE.md exist, but CLAUDE.md does not include the shared instructions with @AGENTS.md.",
+      "severity": "Low",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg -n -F -- '@AGENTS.md' CLAUDE.md",
+          "result": "(no output)"
+        }
+      ],
+      "reproduce": "rg -n -F -- '@AGENTS.md' CLAUDE.md",
+      "days": {
+        "low": 0,
+        "high": 0.5
+      },
+      "source": {
+        "scanner": "readyrepo",
+        "check": "READY-05"
+      },
+      "remediation": "Add @AGENTS.md at the beginning of CLAUDE.md or keep one source of truth.",
+      "contested": null
+    }
+  ],
+  "strengths": [
+    {
+      "title": "Agent context file present (AGENTS.md)",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": "AGENTS.md",
+          "line": 31,
+          "excerpt": "what a dev environment has. Never read it directly to identify the current site, and never assume"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "CTX-01"
+      }
+    },
+    {
+      "title": "Agent context file is substantive",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "rg --count --no-messages '^' 'AGENTS.md'",
+          "result": "663"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "CTX-02"
+      }
+    },
+    {
+      "title": "Scoped rules in use",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": "AGENTS.md",
+          "line": 31,
+          "excerpt": "what a dev environment has. Never read it directly to identify the current site, and never assume"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "CTX-03"
+      }
+    },
+    {
+      "title": "Rules have valid frontmatter",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:(?:\\.cursor/rules|\\.windsurf/rules|\\.continue/rules|\\.github/instructions|\\.agents/rules|\\.claude/rules)/[^/]+\\.(?:mdc|md)|\\.clinerules))$'",
+          "result": "(no output)"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "CTX-04"
+      }
+    },
+    {
+      "title": "Rules are scoped, not all always-on",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:(?:\\.cursor/rules|\\.windsurf/rules|\\.continue/rules|\\.github/instructions|\\.agents/rules|\\.claude/rules)/[^/]+\\.(?:mdc|md)|\\.clinerules))$'",
+          "result": "(no output)"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "CTX-05"
+      }
+    },
+    {
+      "title": "No bloated rules (≤500 lines each)",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:(?:\\.cursor/rules|\\.windsurf/rules|\\.continue/rules|\\.github/instructions|\\.agents/rules|\\.claude/rules)/[^/]+\\.(?:mdc|md)|\\.clinerules))$'",
+          "result": "(no output)"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "CTX-06"
+      }
+    },
+    {
+      "title": "README present",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": "README.md",
+          "line": 23,
+          "excerpt": "  <a href=\"https://saleor.io/cloud/talk-to-us?utm_source=github&utm_medium=readme&utm_campaign=repo_saleor\">Talk to a hu"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "CTX-07"
+      }
+    },
+    {
+      "title": "No legacy .cursorrules file",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:\\.cursorrules)$'",
+          "result": "(no output)"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "CTX-08"
+      }
+    },
+    {
+      "title": "At least one agent skill defined",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": ".claude/skills/filter-benchmark/SKILL.md",
+          "line": 3,
+          "excerpt": "description: Benchmark and performance-test Django ORM filters on large datasets. Use this skill whenever the user wants"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "SKL-01"
+      }
+    },
+    {
+      "title": "Skills declare name and description",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": ".claude/skills/filter-benchmark/SKILL.md",
+          "line": 3,
+          "excerpt": "description: Benchmark and performance-test Django ORM filters on large datasets. Use this skill whenever the user wants"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "SKL-02"
+      }
+    },
+    {
+      "title": "Skill descriptions are trigger-worthy",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": ".claude/skills/filter-benchmark/SKILL.md",
+          "line": 3,
+          "excerpt": "description: Benchmark and performance-test Django ORM filters on large datasets. Use this skill whenever the user wants"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "SKL-04"
+      }
+    },
+    {
+      "title": "Test runner configured",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": "package.json",
+          "line": 9,
+          "excerpt": "    \"type\": \"git\","
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "SNS-01"
+      }
+    },
+    {
+      "title": "Linter configured",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": "pyproject.toml",
+          "line": 8,
+          "excerpt": "description = \"A modular, high performance, headless e-commerce platform built with Python, GraphQL, Django, and React.\""
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "SNS-02"
+      }
+    },
+    {
+      "title": "Type checking in place",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": "package.json",
+          "line": 9,
+          "excerpt": "    \"type\": \"git\","
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "SNS-03"
+      }
+    },
+    {
+      "title": "Formatter configured",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": "pyproject.toml",
+          "line": 8,
+          "excerpt": "description = \"A modular, high performance, headless e-commerce platform built with Python, GraphQL, Django, and React.\""
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "SNS-04"
+      }
+    },
+    {
+      "title": "Test files actually exist",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:saleor/account/tests/__init__\\.py)$'",
+          "result": "saleor/account/tests/__init__.py"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "SNS-05"
+      }
+    },
+    {
+      "title": "CI pipeline configured",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": ".github/workflows/bump-dependencies.yml",
+          "line": 1,
+          "excerpt": "name: Bump dependencies"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "CI-01"
+      }
+    },
+    {
+      "title": "CI runs the test suite",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": ".github/workflows/bump-dependencies.yml",
+          "line": 1,
+          "excerpt": "name: Bump dependencies"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "CI-02"
+      }
+    },
+    {
+      "title": "CI runs lint / type checks",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": ".github/workflows/bump-dependencies.yml",
+          "line": 1,
+          "excerpt": "name: Bump dependencies"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "CI-03"
+      }
+    },
+    {
+      "title": "Pre-commit checks installed",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": ".pre-commit-config.yaml",
+          "line": 7,
+          "excerpt": "  - repo: https://github.com/pre-commit/pre-commit-hooks"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "CI-04"
+      }
+    },
+    {
+      "title": ".gitignore present",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": ".gitignore",
+          "line": 5,
+          "excerpt": "!.dockerignore"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "HYG-01"
+      }
+    },
+    {
+      "title": ".gitignore covers environment files",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": ".gitignore",
+          "line": 5,
+          "excerpt": "!.dockerignore"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "HYG-02"
+      }
+    },
+    {
+      "title": "No unprotected .env files in the tree",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:\\.env\\.example)$'",
+          "result": ".env.example"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "HYG-03"
+      }
+    },
+    {
+      "title": "MCP configuration free of credentials",
+      "evidence": [
+        {
+          "kind": "absence",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:^|/)(?:\\.mcp\\.json|mcp\\.json)$)$'",
+          "result": "(no output)"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "HYG-04"
+      }
+    },
+    {
+      "title": "License present",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": "LICENSE",
+          "line": 1,
+          "excerpt": "BSD 3-Clause License"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "HYG-05"
+      }
+    },
+    {
+      "title": "No credential signatures in harness files",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:\\.claude/skills/filter-benchmark/SKILL\\.md|\\.claude/skills/port-changes/SKILL\\.md|\\.claude/skills/pytest-runner/SKILL\\.md|\\.claude/skills/saleor-commit/SKILL\\.md|\\.claude/skills/saleor-django-migration/SKILL\\.md|\\.claude/skills/saleor-graphql-api-change/SKILL\\.md|\\.claude/skills/saleor-migrations/SKILL\\.md|\\.claude/skills/saleor-pr-checklist/SKILL\\.md|\\.vscode/settings\\.json|AGENTS\\.md|saleor/graphql/AGENTS\\.md)$'",
+          "result": ".claude/skills/filter-benchmark/SKILL.md\n.claude/skills/port-changes/SKILL.md\n.claude/skills/pytest-runner/SKILL.md\n.claude/skills/saleor-commit/SKILL.md\n.claude/skills/saleor-django-migration/SKILL.md\n.claude/skills/saleor-graphql-api-change/SKILL.md\n.claude/skills/saleor-migrations/SKILL.md\n.claud"
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "HYG-06"
+      }
+    },
+    {
+      "title": "Dependency lockfile committed",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": "package-lock.json",
+          "line": 10,
+          "excerpt": "      \"license\": \"BSD-3-Clause\","
+        }
+      ],
+      "source": {
+        "scanner": "harness-score",
+        "check": "HYG-07"
+      }
+    }
+  ],
+  "observations": ["Detected harnesses: claude-code, codex"],
+  "notAssessed": [
+    "Whether agents produce correct changes on real tasks",
+    "Review culture for agent-written pull requests",
+    "Which data may go to which AI provider",
+    "Runtime behavior and production reliability",
+    "Harness checks not applicable: HYG-08"
+  ]
+}
