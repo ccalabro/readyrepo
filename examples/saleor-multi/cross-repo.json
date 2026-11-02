@@ -35,7 +35,10 @@
       },
       "remediation": "Agree on compatible runtime versions where repositories are developed or deployed together.",
       "contested": null,
-      "repos": ["api", "web"]
+      "repos": [
+        "api",
+        "web"
+      ]
     }
   ]
 }

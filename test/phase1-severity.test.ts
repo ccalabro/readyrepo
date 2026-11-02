@@ -96,4 +96,19 @@ describe("Phase 1 severity mapping", () => {
     ])[0];
     expect(issue?.observation).toContain("unmapped check: FUTURE-99");
   });
+
+  it("uses a failure title for harness-score's missing context-file check", () => {
+    const check = ALL_CHECKS.find((item) => item.id === "CTX-01");
+    if (!check) throw new Error("Pinned scanner catalog omitted CTX-01.");
+    const issue = classifyChecks([
+      {
+        ...check,
+        passed: false,
+        applicable: true,
+        evidence: "No agent context file was found.",
+      },
+    ])[0];
+    expect(issue?.title).toBe("No root agent context file found");
+    expect(issue?.observation).toBe("No agent context file was found.");
+  });
 });

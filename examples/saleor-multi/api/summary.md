@@ -3,13 +3,11 @@
 The scan found no Critical or High issues; review the remaining leads before relying on agents.
 
 ## Three decisions to make
-
 - Decide whether to address **Agent instructions mention a command that is not defined** now (AIR-M1). AGENTS.md names `@pytest.fixture`, but no matching script or project target was found.
 - Decide whether to address **Agent instructions mention a command that is not defined** now (AIR-M2). AGENTS.md names `@pytest.mark.parametrize`, but no matching script or project target was found.
 - Decide whether to address **Skills, subagents, and hooks are incomplete** now (AIR-L1). Explicit workflows/commands defined; Custom subagent defined; Subagents declare name and description; Hooks configuration present and valid JSON; Hook events and handlers are structurally valid; Gate hook guards risky operations; Feedback hook observes agent output; Hook scripts exist in the repository are missing or incomplete.
 
 ## Top findings
-
 - **Agent instructions mention a command that is not defined** (AIR-M1, Medium; 0.5–2 engineer-days). AGENTS.md names `@pytest.fixture`, but no matching script or project target was found.
   - Evidence: `AGENTS.md:120` — - Prefer using fixtures over mocking. Fixtures are usually within directory "tests/fixtures" and are functions decorated
 - **Agent instructions mention a command that is not defined** (AIR-M2, Medium; 0.5–2 engineer-days). AGENTS.md names `@pytest.mark.parametrize`, but no matching script or project target was found.
@@ -29,7 +27,6 @@ The scan found no Critical or High issues; review the remaining leads before rel
   - Evidence: `rg -n -F -- '@AGENTS.md' CLAUDE.md` → (no output)
 
 ## What's in good shape
-
 - **Agent context file present (AGENTS.md)**
   - Evidence: `AGENTS.md:31` — what a dev environment has. Never read it directly to identify the current site, and never assume
 - **Agent context file is substantive**
@@ -42,13 +39,11 @@ The scan found no Critical or High issues; review the remaining leads before rel
   - Evidence: `rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:(?:\.cursor/rules|\.windsurf/rules|\.continue/rules|\.github/instructions|\.agents/rules|\.claude/rules)/[^/]+\.(?:mdc|md)|\.clinerules))$'` → (no output)
 
 ## 30/60/90 days
-
 - **Days 1–30:** address Critical and High findings: None from this scan.
 - **Days 31–60:** address Medium findings: `AIR-M1` (0.5–2 engineer-days), `AIR-M2` (0.5–2 engineer-days).
 - **Days 61–90:** address Low findings and keep agent instructions current: `AIR-L1` (0–1 engineer-days), `AIR-L2` (0–0.5 engineer-days), `AIR-L3` (0–0.5 engineer-days).
 
 ## What this scan can't see
-
 - Whether agents produce correct changes on real tasks
 - Review culture for agent-written pull requests
 - Which data may go to which AI provider

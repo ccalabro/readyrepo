@@ -1,3 +1,4 @@
+import { realpathSync } from "node:fs";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { relative, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
@@ -919,9 +920,18 @@ const noopIO: CliIO = {
       }
     : {}),
 };
-if (
-  process.argv[1] &&
-  resolve(fileURLToPath(import.meta.url)) === resolve(process.argv[1])
-) {
+export function isCliEntrypoint(
+  modulePath: string,
+  argumentPath: string | undefined,
+): boolean {
+  if (!argumentPath) return false;
+  try {
+    return realpathSync(modulePath) === realpathSync(argumentPath);
+  } catch {
+    return false;
+  }
+}
+
+if (isCliEntrypoint(fileURLToPath(import.meta.url), process.argv[1])) {
   process.exitCode = await runCli(process.argv.slice(2), noopIO);
 }

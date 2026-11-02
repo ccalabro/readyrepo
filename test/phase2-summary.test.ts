@@ -82,4 +82,19 @@ describe("founder summary renderer", () => {
       renderSummary({ ...base, findings: [finding("AIR-M1", "Medium")] }),
     ).toContain("# Ready for coding agents");
   });
+
+  it("trims trailing whitespace from reported file excerpts", () => {
+    const output = renderSummary({
+      ...base,
+      findings: [
+        {
+          ...finding("AIR-M1", "Medium"),
+          evidence: [
+            { kind: "file", path: "README.md", line: 4, excerpt: "setup   " },
+          ],
+        },
+      ],
+    });
+    expect(output).not.toMatch(/setup +\n/);
+  });
 });

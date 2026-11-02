@@ -23,7 +23,7 @@
     "shallow": true,
     "dirty": false
   },
-  "generatedAt": "2026-11-02T23:35:13.000Z",
+  "generatedAt": "2026-11-02T23:55:41.698Z",
   "findings": [
     {
       "id": "AIR-L1",
@@ -703,7 +703,9 @@
       }
     }
   ],
-  "observations": ["Detected harnesses: claude-code, codex, copilot"],
+  "observations": [
+    "Detected harnesses: claude-code, codex, copilot"
+  ],
   "notAssessed": [
     "Whether agents produce correct changes on real tasks",
     "Review culture for agent-written pull requests",

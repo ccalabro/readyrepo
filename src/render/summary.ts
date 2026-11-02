@@ -126,5 +126,5 @@ export function renderSummary(document: FindingsDocument): string {
     "",
     "Scanner results are leads; re-run the commands in findings.json to check them.",
   );
-  return lines.join("\n");
+  return lines.map((line) => line.trimEnd()).join("\n");
 }

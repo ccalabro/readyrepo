@@ -23,12 +23,12 @@
     "shallow": true,
     "dirty": false
   },
-  "generatedAt": "2026-11-02T23:35:11.789Z",
+  "generatedAt": "2026-11-02T23:55:40.573Z",
   "findings": [
     {
       "id": "AIR-M1",
       "area": "ai-readiness",
-      "title": "Agent context file present (AGENTS.md)",
+      "title": "No root agent context file found",
       "observation": "No AGENTS.md, CLAUDE.md, or GEMINI.md at repository root, and no .claude/CLAUDE.md or .claude/AGENTS.md project instructions.",
       "severity": "Medium",
       "status": "lead",
@@ -642,7 +642,9 @@
       }
     }
   ],
-  "observations": ["Detected harnesses: antigravity, claude-code, codex"],
+  "observations": [
+    "Detected harnesses: antigravity, claude-code, codex"
+  ],
   "notAssessed": [
     "Whether agents produce correct changes on real tasks",
     "Review culture for agent-written pull requests",

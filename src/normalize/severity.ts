@@ -101,7 +101,9 @@ export function classifyChecks(checks: ScannerCheck[]): ClassifiedIssue[] {
       id: `AIR-${severity[0]}${sequence}`,
       title: isGroup
         ? "Skills, subagents, and hooks are incomplete"
-        : check.title,
+        : check.id === "CTX-01"
+          ? "No root agent context file found"
+          : check.title,
       observation: unknown.length
         ? `${observation} (unmapped check: ${unknown.map((item) => item.id).join(", ")})`
         : observation,

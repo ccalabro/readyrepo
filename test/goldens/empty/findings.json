@@ -28,7 +28,7 @@
     {
       "id": "AIR-M1",
       "area": "ai-readiness",
-      "title": "Agent context file present (AGENTS.md)",
+      "title": "No root agent context file found",
       "observation": "No AGENTS.md, CLAUDE.md, or GEMINI.md at repository root, and no .claude/CLAUDE.md or .claude/AGENTS.md project instructions.",
       "severity": "Medium",
       "status": "lead",
