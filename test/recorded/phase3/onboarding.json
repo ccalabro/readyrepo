@@ -51,14 +51,20 @@
       "context": "The sources and package scripts use TypeScript.",
       "decision": "Keep new service code in TypeScript.",
       "consequences": "Contributors should follow the existing compiler setup.",
-      "sources": [{ "path": "package.json" }, { "path": "src/index.ts" }]
+      "sources": [
+        { "path": "package.json", "line": null },
+        { "path": "src/index.ts", "line": null }
+      ]
     },
     {
       "title": "Use Vitest",
       "context": "The package test script invokes Vitest.",
       "decision": "Use Vitest for new tests.",
       "consequences": "Tests can share the current runner configuration.",
-      "sources": [{ "path": "package.json" }, { "path": "test/greet.test.ts" }]
+      "sources": [
+        { "path": "package.json", "line": null },
+        { "path": "test/greet.test.ts", "line": null }
+      ]
     },
     {
       "title": "Run checks in CI",
@@ -66,8 +72,8 @@
       "decision": "Keep required checks in the workflow.",
       "consequences": "Pull requests receive automated feedback.",
       "sources": [
-        { "path": ".github/workflows/ci.yml" },
-        { "path": "package.json" }
+        { "path": ".github/workflows/ci.yml", "line": null },
+        { "path": "package.json", "line": null }
       ]
     }
   ]

@@ -14,7 +14,7 @@ describe("npm package contents", () => {
       : Object.values(result)[0];
     const paths = packageInfo?.files.map(({ path }) => path) ?? [];
     const allowed =
-      /^(?:package\.json|README\.md|CHANGELOG\.md|LICENSE|NOTICE|dist\/|schema\/)/;
+      /^(?:package\.json|README\.md|CLI\.md|CHANGELOG\.md|LICENSE|NOTICE|dist\/|schema\/)/;
     const forbidden =
       /(?:^|\/)(?:test|tests|fixtures?|examples|PRIVATE_PLAYBOOK_NOTES|private[-_]notes)(?:\/|$)|planted[-_]secrets/i;
     expect(paths.length).toBeGreaterThan(0);
