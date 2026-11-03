@@ -138,6 +138,11 @@ describe("Phase 3 generation CLI", () => {
       );
       expect(code).toBe(0);
       expect(stdout.join("")).toContain("Estimated input tokens:");
+      if (command === "docs") {
+        expect(stdout.join("")).toContain("Prompt size:");
+        expect(stdout.join("")).toContain("Selected input categories:");
+        expect(stdout.join("")).toMatch(/\s+source: \d+/);
+      }
       expect(
         stdout
           .join("")

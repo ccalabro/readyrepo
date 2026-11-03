@@ -26,7 +26,11 @@ import {
   generateAgentAdditions,
 } from "./llm/agentLlm.js";
 import { generateAgentFiles } from "./llm/agents.js";
-import { maxGenerationPromptChars, selectContextFiles } from "./llm/context.js";
+import {
+  maxGenerationPromptChars,
+  selectContextFiles,
+  selectDocumentationContext,
+} from "./llm/context.js";
 import {
   buildOnboardingPrompt,
   generateOnboardingContent,
@@ -45,6 +49,7 @@ import {
   type ProviderName,
 } from "./llm/provider.js";
 import { redactModelOutput, selectSendableFiles } from "./llm/redact.js";
+import { buildRepositoryGraph } from "./llm/repositoryGraph.js";
 import {
   agentAdditionSchema,
   omitMissingCitationLines,
@@ -690,23 +695,45 @@ async function runLlmGeneration(
   const date = new Date().toISOString().slice(0, 10);
   const baseAgents = await generateAgentFiles(context, { version, date });
   const includeDecisions = Boolean((options as DocsOptions).decisions);
-  const buildPrompt = (inputFiles: typeof selected.files) =>
-    kind === "agents"
-      ? buildAgentAdditionsPrompt(
-          inputFiles,
-          baseAgents,
-          scanned.document.findings,
-        )
-      : buildOnboardingPrompt(
-          inputFiles,
-          scanned.document.findings,
-          includeDecisions,
-        );
-  const inputFiles = selectContextFiles(
-    selected.files,
-    scanned.document.findings,
-    buildPrompt,
-  );
+  const repositoryGraph =
+    kind === "docs" ? buildRepositoryGraph(selected.files) : undefined;
+  const buildPrompt = (inputFiles: typeof selected.files): string => {
+    if (kind === "agents")
+      return buildAgentAdditionsPrompt(
+        inputFiles,
+        baseAgents,
+        scanned.document.findings,
+      );
+    if (!repositoryGraph)
+      throw new Error("The documentation graph could not be constructed.");
+    return buildOnboardingPrompt(
+      inputFiles,
+      scanned.document.findings,
+      includeDecisions,
+      repositoryGraph,
+    );
+  };
+  const documentationSelection = repositoryGraph
+    ? selectDocumentationContext(
+        selected.files,
+        scanned.document.findings,
+        repositoryGraph,
+        (inputFiles, graph) =>
+          buildOnboardingPrompt(
+            inputFiles,
+            scanned.document.findings,
+            includeDecisions,
+            graph,
+          ),
+      )
+    : undefined;
+  const inputFiles = documentationSelection
+    ? documentationSelection.files
+    : selectContextFiles(
+        selected.files,
+        scanned.document.findings,
+        buildPrompt,
+      );
   const prompt = buildPrompt(inputFiles);
   const tokenEstimate = Math.ceil(prompt.length / 4);
   io.stdout(`Files included in provider input (${inputFiles.length}):\n`);
@@ -715,6 +742,18 @@ async function runLlmGeneration(
     `Prompt size: ${prompt.length.toLocaleString()} / ${maxGenerationPromptChars.toLocaleString()} characters\n`,
   );
   io.stdout(`Estimated input tokens: about ${tokenEstimate}\n`);
+  if (documentationSelection) {
+    io.stdout("Selected input categories:\n");
+    for (const [category, count] of Object.entries(
+      documentationSelection.categories,
+    ))
+      if (count > 0) io.stdout(`  ${category}: ${count}\n`);
+    if (documentationSelection.truncatedPaths.length) {
+      io.stdout("Truncated files:\n");
+      for (const path of documentationSelection.truncatedPaths)
+        io.stdout(`  ${path}\n`);
+    }
+  }
   if (options.dryRun) return 0;
 
   const provider = dependencies.createProvider(options.provider, options.model);

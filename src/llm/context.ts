@@ -1,10 +1,18 @@
 import type { Finding } from "../findings/schema.js";
 import type { SendableFile } from "./redact.js";
+import type { GraphFileCategory, RepositoryGraph } from "./repositoryGraph.js";
 
 export const maxGenerationPromptChars = 32_000;
 const maxGenerationFiles = 32;
 const maxGenerationFileChars = 6_000;
+const maxPriorityServiceFiles = 4;
 const truncationNote = "\n[truncated for provider context]";
+
+export interface DocumentationSelection {
+  files: SendableFile[];
+  categories: Record<GraphFileCategory, number>;
+  truncatedPaths: string[];
+}
 
 function findingPaths(findings: Finding[]): Set<string> {
   return new Set(
@@ -109,4 +117,239 @@ export function selectContextFiles(
     if (best) selected.push(best);
   }
   return selected;
+}
+
+function isReadme(path: string): boolean {
+  return /^readme(?:\.[^/]*)?$/i.test(path.split("/").at(-1) ?? path);
+}
+
+function isProjectReadme(path: string, graph: RepositoryGraph): boolean {
+  const directory = path.includes("/")
+    ? path.slice(0, path.lastIndexOf("/"))
+    : "";
+  if (!directory) return true;
+  const prefix = `${directory}/`;
+  return graph.files.some(
+    (file) =>
+      file.path.startsWith(prefix) &&
+      ["manifest", "source", "test"].includes(file.category),
+  );
+}
+
+function documentationPriority(
+  path: string,
+  category: GraphFileCategory,
+  linkedDocs: Set<string>,
+  citedPaths: Set<string>,
+  servicePaths: Set<string>,
+  connectedSourcePaths: Set<string>,
+  graph: RepositoryGraph,
+): number {
+  if (citedPaths.has(path)) return 130;
+  const normalized = path.toLowerCase();
+  const name = normalized.split("/").at(-1) ?? normalized;
+  // Prioritize relevant service evidence within its category, while letting
+  // round-robin selection reserve room for docs, manifests, and source files.
+  if (servicePaths.has(path)) return 125;
+  if (/^(?:\.claude|\.specify|specs\/archive)\//.test(normalized)) return 0;
+  if (category === "docs") {
+    if (linkedDocs.has(path)) return 115;
+    if (["agents.md", "claude.md", "gemini.md"].includes(name)) return 110;
+    if (isReadme(path) && !isProjectReadme(path, graph)) return 0;
+    if (isReadme(path)) return path.includes("/") ? 90 : 105;
+    if (
+      /^(?:architecture|development|contributing|getting[-_]started)\./i.test(
+        name,
+      )
+    )
+      return 95;
+    return 75;
+  }
+  if (category === "manifest") return 100;
+  if (category === "config") return 90;
+  if (category === "source") {
+    if (connectedSourcePaths.has(path)) return 85;
+    if (/(?:^|\/)(?:index|main|app|server|manage)\.[^.]+$/i.test(path))
+      return 80;
+    return 65;
+  }
+  if (category === "test") return 45;
+  return 0;
+}
+
+function roundRobinByCategory<T extends { category: GraphFileCategory }>(
+  files: T[],
+): T[] {
+  const categoryOrder: GraphFileCategory[] = [
+    "docs",
+    "manifest",
+    "config",
+    "source",
+    "test",
+    "other",
+  ];
+  const queues = new Map(
+    categoryOrder.map((category) => [
+      category,
+      files.filter((file) => file.category === category),
+    ]),
+  );
+  const ordered: T[] = [];
+  while ([...queues.values()].some((queue) => queue.length > 0)) {
+    for (const category of categoryOrder) {
+      const file = queues.get(category)?.shift();
+      if (file) ordered.push(file);
+    }
+  }
+  return ordered;
+}
+
+function priorityServicePaths(graph: RepositoryGraph): Set<string> {
+  const categories = new Map(graph.files.map((file) => [file.path, file.category]));
+  const bestPathByCandidate = graph.serviceCandidates.flatMap((candidate) => {
+    const evidence = candidate.evidence
+      .map((item) => {
+        const category = categories.get(item.path);
+        // Documentation can mention services as examples. Keep those candidates
+        // in the graph summary, but only source/config/manifest evidence should
+        // move a full file to the front of the provider context.
+        const eligible = ["source", "manifest", "config"].includes(
+          category ?? "",
+        );
+        const strength = !eligible
+          ? 0
+          : item.signal.startsWith("dependency or SDK reference")
+          ? 100
+          : item.signal.startsWith("environment variable")
+            ? 90
+            : category === "source"
+              ? 80
+              : category === "manifest"
+                ? 75
+                : category === "config"
+                  ? 70
+                  : 0;
+        return { path: item.path, strength };
+      })
+      .filter(({ strength }) => strength > 0)
+      .sort(
+        (a, b) => b.strength - a.strength || a.path.localeCompare(b.path),
+      );
+    const best = evidence[0];
+    return best ? [best] : [];
+  });
+  return new Set(
+    bestPathByCandidate
+      .sort(
+        (a, b) => b.strength - a.strength || a.path.localeCompare(b.path),
+      )
+      .slice(0, maxPriorityServiceFiles)
+      .map(({ path }) => path),
+  );
+}
+
+export function selectDocumentationContext(
+  files: SendableFile[],
+  findings: Finding[],
+  graph: RepositoryGraph,
+  buildPrompt: (files: SendableFile[], graph: RepositoryGraph) => string,
+): DocumentationSelection {
+  const citedPaths = findingPaths(findings);
+  const servicePaths = priorityServicePaths(graph);
+  const linkedDocs = new Set(
+    graph.edges
+      .filter((edge) => edge.kind === "doc-link")
+      .map((edge) => edge.to),
+  );
+  const connectedSourcePaths = new Set(
+    graph.edges
+      .filter((edge) => edge.kind === "import")
+      .flatMap((edge) => [edge.from, edge.to]),
+  );
+  const sendableByPath = new Map(files.map((file) => [file.path, file]));
+  const candidates = graph.files
+    .map((graphFile) => {
+      const file = sendableByPath.get(graphFile.path);
+      return file
+        ? {
+            file,
+            category: graphFile.category,
+            score: documentationPriority(
+              file.path,
+              graphFile.category,
+              linkedDocs,
+              citedPaths,
+              servicePaths,
+              connectedSourcePaths,
+              graph,
+            ),
+          }
+        : undefined;
+    })
+    .filter((candidate): candidate is NonNullable<typeof candidate> =>
+      Boolean(candidate && candidate.score > 0),
+    )
+    .sort(
+      (a, b) => b.score - a.score || a.file.path.localeCompare(b.file.path),
+    );
+
+  const evidence = candidates.filter(({ score }) => score >= 130);
+  const balanced = roundRobinByCategory(
+    candidates.filter(({ score }) => score < 130),
+  );
+  const ordered = [...evidence, ...balanced];
+  const categories: Record<GraphFileCategory, number> = {
+    docs: 0,
+    manifest: 0,
+    config: 0,
+    source: 0,
+    test: 0,
+    other: 0,
+  };
+  if (buildPrompt([], graph).length > maxGenerationPromptChars)
+    throw new Error(
+      "The repository graph and findings exceed the 32,000-character provider input limit. Reduce the findings or repository service evidence before generating docs.",
+    );
+
+  const selected: SendableFile[] = [];
+  const truncatedPaths: string[] = [];
+  let unlinkedReadmeCount = 0;
+  for (const candidate of ordered) {
+    if (selected.length >= maxGenerationFiles) break;
+    const { file, category } = candidate;
+    const unlinkedReadme = isReadme(file.path) && !linkedDocs.has(file.path);
+    if (unlinkedReadme && unlinkedReadmeCount >= 2) continue;
+    const currentCount = categories[category];
+    let low = 1;
+    let high = Math.min(
+      file.content.length,
+      maxGenerationFileChars - truncationNote.length,
+    );
+    let best: SendableFile | undefined;
+    while (low <= high) {
+      const length = Math.floor((low + high) / 2);
+      const content =
+        length < file.content.length
+          ? `${file.content.slice(0, length)}${truncationNote}`
+          : file.content;
+      const candidateFile = { path: file.path, content };
+      if (
+        buildPrompt([...selected, candidateFile], graph).length <=
+        maxGenerationPromptChars
+      ) {
+        best = candidateFile;
+        low = length + 1;
+      } else {
+        high = length - 1;
+      }
+    }
+    if (!best) continue;
+    selected.push(best);
+    categories[category] = currentCount + 1;
+    if (unlinkedReadme) unlinkedReadmeCount += 1;
+    if (best.content.length < file.content.length)
+      truncatedPaths.push(file.path);
+  }
+
+  return { files: selected, categories, truncatedPaths };
 }
