@@ -1,7 +1,12 @@
 <!-- Drafted by readyrepo v0.1.0 on 2026-11-02. Review and edit before committing. -->
-# First week
+# Onboarding
 
-## Day 1 setup
+Audience: new engineer or coding agent joining this repository.
+
+## How to use this guide
+Start with the verified setup commands, then follow the reading path to understand the system. Use the first tasks as small, evidence-backed ways to get oriented; verify each step against the current repository state.
+
+## Setup commands
 - `pnpm install`
 - `pnpm test`
 
@@ -17,6 +22,3 @@
 
 ## First small tasks
 - Keep the agent instructions focused. (AIR-M1)
-
-## Who to ask
-[Placeholder: ask the repository maintainer or team lead.]

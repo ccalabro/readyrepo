@@ -372,7 +372,7 @@ function moduleName(path: string): string {
 
 export function renderRepositoryModuleDiagram(graph: RepositoryGraph): string {
   const sourceFiles = graph.files.filter(
-    ({ category }) => category === "source",
+    ({ category, path }) => category === "source" && !isGeneratedPath(path),
   );
   const modules = new Set(sourceFiles.map(({ path }) => moduleName(path)));
   const sourcePaths = new Set(sourceFiles.map(({ path }) => path));
@@ -380,6 +380,8 @@ export function renderRepositoryModuleDiagram(graph: RepositoryGraph): string {
   for (const edge of graph.edges) {
     if (
       edge.kind !== "import" ||
+      isGeneratedPath(edge.from) ||
+      isGeneratedPath(edge.to) ||
       !sourcePaths.has(edge.from) ||
       !sourcePaths.has(edge.to)
     )

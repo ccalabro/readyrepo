@@ -273,9 +273,15 @@ describe("Phase 3 generation CLI", () => {
     );
     expect(architecture).toContain("README.md:2");
     expect(architecture).toContain("```mermaid");
-    expect(
-      await readFile(join(output, "docs/onboarding/FIRST_WEEK.md"), "utf8"),
-    ).toContain("AIR-M1");
+    const onboarding = await readFile(
+      join(output, "docs/onboarding/ONBOARDING.md"),
+      "utf8",
+    );
+    expect(onboarding).toContain("new engineer or coding agent");
+    expect(onboarding).toContain("AIR-M1");
+    await expect(
+      readFile(join(output, "docs/onboarding/FIRST_WEEK.md"), "utf8"),
+    ).rejects.toMatchObject({ code: "ENOENT" });
     expect(await readFile(join(output, "GENERATED.md"), "utf8")).toContain(
       "Provider: openai",
     );

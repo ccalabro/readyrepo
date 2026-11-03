@@ -62,7 +62,6 @@ import { renderCombinedSummary } from "./render/combinedSummary.js";
 import { renderConsole } from "./render/console.js";
 import { renderNotes } from "./render/notes.js";
 import {
-  buildModuleDiagram,
   commandLinesFromAgentFile,
   renderAgentAdditions,
   renderGenerationRecord,
@@ -808,11 +807,14 @@ async function runLlmGeneration(
         outputTokens: result.usage.outputTokens ?? 0,
       };
     } else {
+      if (!repositoryGraph || !documentationSelection)
+        throw new Error("The documentation context could not be constructed.");
       const result = await generateOnboardingContent(
         provider,
         inputFiles,
         scanned.document.findings,
         Boolean((options as DocsOptions).decisions),
+        repositoryGraph,
       );
       const safeOutput = redactModelOutput(result.output);
       if (!(options as DocsOptions).decisions) safeOutput.decisions = [];
@@ -841,8 +843,9 @@ async function runLlmGeneration(
       }
       generated = renderOnboardingDocs(
         validated.data,
-        await buildModuleDiagram(context),
         commandLinesFromAgentFile(baseAgents.get("AGENTS.md") ?? ""),
+        repositoryGraph,
+        documentationSelection,
         {
           version,
           date,

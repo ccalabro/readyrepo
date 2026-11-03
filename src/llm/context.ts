@@ -205,7 +205,9 @@ function roundRobinByCategory<T extends { category: GraphFileCategory }>(
 }
 
 function priorityServicePaths(graph: RepositoryGraph): Set<string> {
-  const categories = new Map(graph.files.map((file) => [file.path, file.category]));
+  const categories = new Map(
+    graph.files.map((file) => [file.path, file.category]),
+  );
   const bestPathByCandidate = graph.serviceCandidates.flatMap((candidate) => {
     const evidence = candidate.evidence
       .map((item) => {
@@ -219,30 +221,26 @@ function priorityServicePaths(graph: RepositoryGraph): Set<string> {
         const strength = !eligible
           ? 0
           : item.signal.startsWith("dependency or SDK reference")
-          ? 100
-          : item.signal.startsWith("environment variable")
-            ? 90
-            : category === "source"
-              ? 80
-              : category === "manifest"
-                ? 75
-                : category === "config"
-                  ? 70
-                  : 0;
+            ? 100
+            : item.signal.startsWith("environment variable")
+              ? 90
+              : category === "source"
+                ? 80
+                : category === "manifest"
+                  ? 75
+                  : category === "config"
+                    ? 70
+                    : 0;
         return { path: item.path, strength };
       })
       .filter(({ strength }) => strength > 0)
-      .sort(
-        (a, b) => b.strength - a.strength || a.path.localeCompare(b.path),
-      );
+      .sort((a, b) => b.strength - a.strength || a.path.localeCompare(b.path));
     const best = evidence[0];
     return best ? [best] : [];
   });
   return new Set(
     bestPathByCandidate
-      .sort(
-        (a, b) => b.strength - a.strength || a.path.localeCompare(b.path),
-      )
+      .sort((a, b) => b.strength - a.strength || a.path.localeCompare(b.path))
       .slice(0, maxPriorityServiceFiles)
       .map(({ path }) => path),
   );

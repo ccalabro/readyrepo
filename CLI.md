@@ -106,13 +106,13 @@ Provider options:
 
 ### `docs <target>`
 
-Generate citation-checked `ARCHITECTURE.md` and `FIRST_WEEK.md` onboarding documents using a provider.
+Generate citation-checked `ARCHITECTURE.md` and `ONBOARDING.md` documents for a new engineer or coding agent. Architecture includes a local module diagram and detected external service candidates with evidence to review.
 
 ```sh
 readyrepo docs ./service --provider openai --model <model-id> --dry-run
 ```
 
-Provider, model, dry-run, confirmation, output and write options work as described for `agents`. Generated onboarding files are written under `docs/onboarding/` in the output directory. Add `--decisions` to request inferred decision records; these are labeled for human review. `--force` requires `--write`. For `docs` and provider-assisted `agents`, the CLI prioritizes evidence-linked files, project instructions, manifests, CI and active documentation/source files, then caps each prompt at 32,000 characters. Large files are truncated with a marker; the dry-run reports the exact prompt character count and an approximate token count.
+Provider, model, dry-run, confirmation, output and write options work as described for `agents`. Generated onboarding files are written under `docs/onboarding/` in the output directory. `ONBOARDING.md` explains its audience, how to use the guide, verified setup commands, a reading path, and evidence-backed first tasks. `ARCHITECTURE.md` includes a maintained-file module diagram and external service candidates labeled for confirmation. Add `--decisions` to request inferred decision records; these are labeled for human review. `--force` requires `--write`. The docs command follows linked documentation and balances manifests, config, source and test evidence within the 32,000-character prompt limit. Large files are truncated with a marker; the dry-run reports selected categories, truncated paths, exact prompt size and an approximate token count.
 
 ## Output directory
 

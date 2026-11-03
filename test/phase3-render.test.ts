@@ -1,9 +1,13 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { RepoContext } from "../src/facts/repoContext.js";
+import type { DocumentationSelection } from "../src/llm/context.js";
 import {
-  buildModuleDiagram,
+  buildRepositoryGraph,
+  type RepositoryGraph,
+  renderRepositoryModuleDiagram,
+} from "../src/llm/repositoryGraph.js";
+import {
   renderAgentAdditions,
   renderOnboardingDocs,
 } from "../src/render/onboarding.js";
@@ -20,24 +24,59 @@ const repoFiles = {
     "name: checks\njobs:\n  test:\n    steps:\n      - run: pnpm test\n",
   "AGENTS.md": "# Guidance\n",
   ".gitignore": "node_modules\n",
-};
-const context: RepoContext = {
-  root: "/fixture",
-  git: async () => "",
-  listFiles: async () => Object.keys(repoFiles).sort(),
-  readText: async (path) => repoFiles[path as keyof typeof repoFiles] ?? null,
+  ".next/chunk.js": "import '../src/greet.js';\n",
 };
 
 describe("onboarding renderers", () => {
-  it("renders a stable deterministic diagram from local imports and folders", async () => {
-    const first = await buildModuleDiagram(context);
-    const second = await buildModuleDiagram(context);
+  it("renders a stable deterministic diagram from maintained local imports", () => {
+    const graph = buildRepositoryGraph(
+      Object.entries(repoFiles).map(([path, content]) => ({ path, content })),
+    );
+    const first = renderRepositoryModuleDiagram(graph);
+    const second = renderRepositoryModuleDiagram(graph);
     expect(first).toBe(second);
     expect(first).toContain("flowchart TD");
     expect(first).toContain("m0 --> m1");
+    expect(first).not.toContain(".next");
   });
 
   it("renders docs from verified structures and only emits decisions when present", async () => {
+    const graph: RepositoryGraph = {
+      files: [
+        { path: "src/jobs.py", category: "source", headings: [] },
+        { path: ".next/generated.js", category: "source", headings: [] },
+      ],
+      edges: [],
+      serviceCandidates: [
+        {
+          name: "Databricks",
+          evidence: [
+            {
+              path: "src/jobs.py",
+              line: 4,
+              signal: "repository reference databricks.sdk",
+            },
+          ],
+        },
+      ],
+    };
+    const selection: DocumentationSelection = {
+      files: [
+        {
+          path: "src/jobs.py",
+          content: "from databricks.sdk import WorkspaceClient",
+        },
+      ],
+      categories: {
+        docs: 0,
+        manifest: 0,
+        config: 0,
+        source: 1,
+        test: 0,
+        other: 0,
+      },
+      truncatedPaths: [],
+    };
     const docs = renderOnboardingDocs(
       {
         purpose: {
@@ -59,7 +98,20 @@ describe("onboarding renderers", () => {
             ],
           },
         ],
-        externalServices: [],
+        externalServices: [
+          {
+            name: "Databricks",
+            description: "Provides workspace jobs for reporting.",
+            envVars: ["DATABRICKS_HOST"],
+            sources: [{ path: "src/jobs.py", line: 4 }],
+          },
+          {
+            name: "Unobserved service",
+            description: "Must not be emitted without a local candidate.",
+            envVars: [],
+            sources: [{ path: "README.md", line: 1 }],
+          },
+        ],
         readingPath: Array.from({ length: 8 }, () => ({
           path: "README.md",
           reason: "Start here",
@@ -68,8 +120,9 @@ describe("onboarding renderers", () => {
         whoToAsk: "Ask the maintainer listed in the repository.",
         decisions: [],
       },
-      'flowchart TD\n  m0["src"]',
       ["pnpm test"],
+      graph,
+      selection,
       {
         version: "0.1.0",
         date: "2026-11-02",
@@ -83,8 +136,17 @@ describe("onboarding renderers", () => {
     );
     expect(docs.get("ARCHITECTURE.md")).toContain("README.md:2");
     expect(docs.get("ARCHITECTURE.md")).toContain("src/index.ts:2");
-    expect(docs.get("FIRST_WEEK.md")).toContain("pnpm test");
-    expect(docs.get("FIRST_WEEK.md")).toContain("AIR-H1");
+    expect(docs.has("FIRST_WEEK.md")).toBe(false);
+    expect(docs.get("ONBOARDING.md")).toContain("new engineer or coding agent");
+    expect(docs.get("ONBOARDING.md")).toContain("How to use this guide");
+    expect(docs.get("ONBOARDING.md")).toContain("pnpm test");
+    expect(docs.get("ONBOARDING.md")).toContain("AIR-H1");
+    expect(docs.get("ARCHITECTURE.md")).toContain("Databricks");
+    expect(docs.get("ARCHITECTURE.md")).toContain("candidate; confirm");
+    expect(docs.get("ARCHITECTURE.md")).toContain("src/jobs.py:4");
+    expect(docs.get("ARCHITECTURE.md")).toContain("Provides workspace jobs");
+    expect(docs.get("ARCHITECTURE.md")).not.toContain("Unobserved service");
+    expect(docs.get("ARCHITECTURE.md")).not.toContain(".next");
     expect(docs.has("DECISIONS.md")).toBe(false);
     expect(docs.get("GENERATED.md")).toContain("Files sent: README.md");
   });
@@ -135,11 +197,29 @@ describe("onboarding renderers", () => {
     const recorded = JSON.parse(
       await readFile("test/recorded/phase3/onboarding.json", "utf8"),
     );
-    const diagram = await buildModuleDiagram(context);
+    const graph = buildRepositoryGraph(
+      Object.entries(repoFiles).map(([path, content]) => ({ path, content })),
+    );
+    const diagram = renderRepositoryModuleDiagram(graph);
     const docs = renderOnboardingDocs(
       recorded,
-      diagram,
       ["pnpm install", "pnpm test"],
+      graph,
+      {
+        files: [
+          { path: "README.md", content: "# Sample" },
+          { path: "src/index.ts", content: "run();" },
+        ],
+        categories: {
+          docs: 1,
+          manifest: 0,
+          config: 0,
+          source: 1,
+          test: 0,
+          other: 0,
+        },
+        truncatedPaths: [],
+      },
       {
         version: "0.1.0",
         date: "2026-11-02",

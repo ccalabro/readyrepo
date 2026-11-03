@@ -15,9 +15,12 @@ A small TypeScript service with a test runner. (`README.md:2`)
 flowchart TD
   m0["src"]
   m1["src/core"]
-  m2["test"]
   m0 --> m1
 ```
+
+## Files included in the documentation context
+- `README.md`
+- `src/index.ts`
 
 ## Main flows
 
@@ -26,7 +29,7 @@ flowchart TD
 - The test file exercises the greeting function. (`test/greet.test.ts:1`)
 
 ## External services
-- None identified from the supplied files.
+- No external service references were detected in the supplied repository files.
 
 ## What this document doesn't know
 - Whether these components behave correctly at runtime or in production.

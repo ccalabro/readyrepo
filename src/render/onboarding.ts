@@ -1,5 +1,8 @@
-import { dirname, posix } from "node:path";
-import type { RepoContext } from "../facts/repoContext.js";
+import type { DocumentationSelection } from "../llm/context.js";
+import {
+  type RepositoryGraph,
+  renderRepositoryModuleDiagram,
+} from "../llm/repositoryGraph.js";
 import type { AgentAddition, OnboardingContent } from "../llm/schemas.js";
 import type { DroppedClaim } from "../llm/verifier.js";
 
@@ -12,60 +15,6 @@ export interface GenerationRecord {
   outputTokens: number;
   files: string[];
   dropped: DroppedClaim[];
-}
-
-function moduleName(path: string): string {
-  const directory = dirname(path);
-  return directory === "." ? "root" : directory;
-}
-
-export async function buildModuleDiagram(
-  context: RepoContext,
-): Promise<string> {
-  const files = (await context.listFiles()).filter((path) =>
-    /\.[cm]?[jt]sx?$/.test(path),
-  );
-  const fileSet = new Set(files);
-  const modules = new Set(files.map(moduleName));
-  const edges = new Set<string>();
-  for (const file of files) {
-    const source = moduleName(file);
-    const text = await context.readText(file);
-    if (text === null) continue;
-    for (const match of text.matchAll(
-      /(?:from\s*|import\s*)["']([^"']+)["']/g,
-    )) {
-      const specifier = match[1];
-      if (!specifier?.startsWith(".")) continue;
-      const base = posix.normalize(
-        posix.join(dirname(file), specifier.replace(/\.(?:[cm]?[jt]sx?)$/, "")),
-      );
-      const target = [
-        base,
-        ...[".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"].map(
-          (ext) => `${base}${ext}`,
-        ),
-        ...["index.ts", "index.tsx", "index.js", "index.jsx"].map(
-          (name) => `${base}/${name}`,
-        ),
-      ].find((path) => fileSet.has(path));
-      if (!target) continue;
-      const destination = moduleName(target);
-      modules.add(destination);
-      if (source !== destination) edges.add(`${source}\0${destination}`);
-    }
-  }
-  const names = [...modules].sort();
-  const ids = new Map(names.map((name, index) => [name, `m${index}`]));
-  const lines = ["flowchart TD"];
-  for (const name of names)
-    lines.push(`  ${ids.get(name)}["${name.replaceAll('"', "'")}"]`);
-  for (const edge of [...edges].sort()) {
-    const [source, destination] = edge.split("\0");
-    if (source && destination)
-      lines.push(`  ${ids.get(source)} --> ${ids.get(destination)}`);
-  }
-  return lines.join("\n");
 }
 
 type Citation = { path: string; line?: number | undefined };
@@ -84,10 +33,12 @@ function claim(text: string, sources: Citation[]): string {
 
 export function renderOnboardingDocs(
   content: OnboardingContent,
-  diagram: string,
   setupCommands: string[],
+  graph: RepositoryGraph,
+  selection: DocumentationSelection,
   record: GenerationRecord,
 ): Map<string, string> {
+  const diagram = renderRepositoryModuleDiagram(graph);
   const architecture = [
     `<!-- Drafted by readyrepo v${record.version} on ${record.date}. Review and edit before committing. -->`,
     "# Architecture",
@@ -109,6 +60,14 @@ export function renderOnboardingDocs(
     diagram,
     "```",
     "",
+    "## Files included in the documentation context",
+    ...(selection.files.length
+      ? selection.files.map(
+          ({ path }) =>
+            `- \`${path}\`${selection.truncatedPaths.includes(path) ? " (truncated)" : ""}`,
+        )
+      : ["- No repository files were selected."]),
+    "",
     "## Main flows",
   ];
   for (const flow of content.flows) {
@@ -119,12 +78,26 @@ export function renderOnboardingDocs(
       );
   }
   architecture.push("", "## External services");
-  if (!content.externalServices.length)
-    architecture.push("- None identified from the supplied files.");
-  for (const service of content.externalServices)
+  const modelServices = new Map(
+    content.externalServices.map((service) => [
+      service.name.toLowerCase(),
+      service,
+    ]),
+  );
+  if (!graph.serviceCandidates.length)
     architecture.push(
-      `- **${service.name}:** ${claim(service.description, service.sources)}${service.envVars.length ? ` Environment variables: ${service.envVars.map((name) => `\`${name}\``).join(", ")}.` : ""}`,
+      "- No external service references were detected in the supplied repository files.",
     );
+  for (const service of graph.serviceCandidates) {
+    const details = modelServices.get(service.name.toLowerCase());
+    const evidence = service.evidence.map(({ path, line }) => ({ path, line }));
+    const evidenceText = evidence.length
+      ? citations(evidence)
+      : "no retained file evidence";
+    architecture.push(
+      `- **${service.name}** — candidate; confirm whether this integration is active. Evidence: ${evidenceText}.${details ? ` ${claim(details.description, details.sources)}${details.envVars.length ? ` Environment variables: ${details.envVars.map((name) => `\`${name}\``).join(", ")}.` : ""}` : ""}`,
+    );
+  }
   architecture.push(
     "",
     "## What this document doesn't know",
@@ -132,11 +105,16 @@ export function renderOnboardingDocs(
     "- Whether the cited flows cover every user or operational path.",
   );
 
-  const firstWeek = [
+  const onboarding = [
     `<!-- Drafted by readyrepo v${record.version} on ${record.date}. Review and edit before committing. -->`,
-    "# First week",
+    "# Onboarding",
     "",
-    "## Day 1 setup",
+    "Audience: new engineer or coding agent joining this repository.",
+    "",
+    "## How to use this guide",
+    "Start with the verified setup commands, then follow the reading path to understand the system. Use the first tasks as small, evidence-backed ways to get oriented; verify each step against the current repository state.",
+    "",
+    "## Setup commands",
     ...(setupCommands.length
       ? setupCommands.map((command) => `- \`${command}\``)
       : ["- No setup command could be verified from the project files."]),
@@ -152,13 +130,10 @@ export function renderOnboardingDocs(
       : [
           "- Review the current findings and choose a small verified improvement.",
         ]),
-    "",
-    "## Who to ask",
-    "[Placeholder: ask the repository maintainer or team lead.]",
   ];
   const output = new Map<string, string>([
     ["ARCHITECTURE.md", `${architecture.join("\n")}\n`],
-    ["FIRST_WEEK.md", `${firstWeek.join("\n")}\n`],
+    ["ONBOARDING.md", `${onboarding.join("\n")}\n`],
     ["GENERATED.md", renderGenerationRecord(record)],
   ]);
   if (content.decisions.length >= 3) {
