@@ -8,7 +8,7 @@ The local commands `scan`, `explain` and `agents --no-llm` do not make network r
 
 Run with `--dry-run` first to see the exact file list, findings included and an approximate input-token count; no provider call is made. The planning command selects cited files, manifests and CI configuration, truncates oversized files, and caps its prompt at about 12,000 input tokens. Without `--yes`, the CLI asks for confirmation in an interactive terminal. A non-interactive run without `--yes` stops without sending. `sendAllowlist` restricts the eligible paths further.
 
-The input policy excludes git-ignored paths; `.env*` except `.env.example` and `.env.sample`; key, certificate and credential files; `.aws/` and `.ssh/`; files with credential findings; and binary or unreadable files. Environment example files contribute variable names only. Remaining text passes through the credential redactor before it is sent. Generated output is also redacted before it is written.
+The input policy excludes every `.env*` path before reading its contents, along with git-ignored paths, key/certificate/credential files, `.aws/`, `.ssh/`, files with credential findings, and binary or unreadable files. Service discovery may still find environment variable names in eligible source, configuration, and documentation files. Remaining text passes through the credential redactor before it is sent. Generated output is also redacted before it is written.
 
 ## Generated content and writes
 

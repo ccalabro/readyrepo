@@ -143,7 +143,7 @@ describe("documentation context selection", () => {
   it("puts service candidates and evidence in the onboarding provider prompt", () => {
     const files = [
       file("README.md", "# Project\nConnect to Databricks for analytics.\n"),
-      file(".env.example", "DATABRICKS_HOST\n"),
+      file("config/services.yaml", `DATABRICKS_HOST: \${DATABRICKS_HOST}\n`),
       file("src/jobs.py", "from databricks.sdk import WorkspaceClient\n"),
     ];
     const graph = buildRepositoryGraph(files);

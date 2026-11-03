@@ -26,7 +26,7 @@ function context(
 describe("LLM input policy", () => {
   it("excludes denied, ignored, binary and credential-finding files", async () => {
     const fake = `ghp_${"A".repeat(36)}`;
-    const repo = context(
+    const baseRepo = context(
       {
         "README.md": "Safe project overview",
         ".env": "TOKEN=private",
@@ -55,28 +55,42 @@ describe("LLM input policy", () => {
       },
       undefined,
     );
+    const readPaths: string[] = [];
+    const repo = {
+      ...baseRepo,
+      readText: async (path: string) => {
+        readPaths.push(path);
+        return baseRepo.readText(path);
+      },
+    };
     const result = await selectSendableFiles(repo, undefined, [
       "src/credential-finding.ts",
     ]);
     const files = Object.fromEntries(
       result.files.map((file) => [file.path, file.content]),
     );
-    expect(Object.keys(files)).toEqual([
-      ".env.example",
-      ".env.sample",
-      "README.md",
-      "src/token.ts",
-    ]);
-    expect(files[".env.example"]).toBe("API_URL\nTOKEN");
-    expect(files[".env.sample"]).toBe("DATABASE_URL");
+    expect(Object.keys(files)).toEqual(["README.md", "src/token.ts"]);
+    expect(
+      readPaths.filter((path) =>
+        path.toLowerCase().split("/").at(-1)?.startsWith(".env"),
+      ),
+    ).toEqual([]);
     expect(files["src/token.ts"]).toContain("<redacted: matches github-token>");
     expect(JSON.stringify(result)).not.toContain(fake);
     expect(result.withheld).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ path: ".env", reason: "credential file" }),
+        expect.objectContaining({ path: ".env", reason: "environment file" }),
         expect.objectContaining({
           path: ".env.local",
-          reason: "credential file",
+          reason: "environment file",
+        }),
+        expect.objectContaining({
+          path: ".env.example",
+          reason: "environment file",
+        }),
+        expect.objectContaining({
+          path: ".env.sample",
+          reason: "environment file",
         }),
         expect.objectContaining({
           path: "client.pem",
@@ -126,21 +140,34 @@ describe("LLM input policy", () => {
     );
   });
 
-  it("preserves source line positions while reducing environment templates to keys", async () => {
-    const result = await selectSendableFiles(
-      context({
-        ".env.example":
-          "# Workspace settings\nDATABRICKS_HOST=https://workspace.invalid\n\nDATABRICKS_TOKEN=placeholder\n",
-      }),
-    );
+  it("withholds all environment template variants before reading them", async () => {
+    const baseRepo = context({
+      ".env.example": "DATABRICKS_HOST=private-value",
+      ".env.sample": "REDIS_URL=private-value",
+      ".env.production": "MYSQL_HOST=private-value",
+      ".envrc": "export AWS_REGION=private-value",
+      "src/settings.py": 'DATABRICKS_HOST = "configured in the app"\n',
+    });
+    const readPaths: string[] = [];
+    const repo = {
+      ...baseRepo,
+      readText: async (path: string) => {
+        readPaths.push(path);
+        return baseRepo.readText(path);
+      },
+    };
+    const result = await selectSendableFiles(repo);
 
-    expect(result.files[0]?.content.split("\n")).toEqual([
-      "",
-      "DATABRICKS_HOST",
-      "",
-      "DATABRICKS_TOKEN",
-      "",
-    ]);
+    expect(result.files.map(({ path }) => path)).toEqual(["src/settings.py"]);
+    expect(readPaths).toEqual(["src/settings.py"]);
+    expect(result.withheld).toEqual(
+      expect.arrayContaining(
+        [".env.example", ".env.sample", ".env.production", ".envrc"].map(
+          (path) =>
+            expect.objectContaining({ path, reason: "environment file" }),
+        ),
+      ),
+    );
   });
 
   it("uses sendAllowlist as a further restriction and redacts selected text", async () => {

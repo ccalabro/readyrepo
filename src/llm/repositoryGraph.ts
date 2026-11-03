@@ -117,6 +117,10 @@ function isGeneratedPath(path: string): boolean {
   );
 }
 
+function isEnvironmentFilePath(path: string): boolean {
+  return (path.split("/").at(-1) ?? path).toLowerCase().startsWith(".env");
+}
+
 function isTestPath(path: string): boolean {
   return (
     /^(?:test|tests|__tests__)\//i.test(path) ||
@@ -137,7 +141,6 @@ function fileCategory(path: string): GraphFileCategory {
   if (
     name === "makefile" ||
     name === "justfile" ||
-    name.startsWith(".env.example") ||
     [".ini", ".json", ".toml", ".yaml", ".yml"].includes(extension) ||
     /^(?:dockerfile|docker-compose(?:\.[^.]+)?\.ya?ml)$/.test(name)
   )
@@ -439,7 +442,9 @@ function documentationEdges(
 }
 
 export function buildRepositoryGraph(files: SendableFile[]): RepositoryGraph {
-  const maintainedFiles = files.filter(({ path }) => !isGeneratedPath(path));
+  const maintainedFiles = files.filter(
+    ({ path }) => !isGeneratedPath(path) && !isEnvironmentFilePath(path),
+  );
   const fileSet = new Set(maintainedFiles.map(({ path }) => path));
   const graphFiles = maintainedFiles.map(({ path, content }) => {
     const category = fileCategory(path);

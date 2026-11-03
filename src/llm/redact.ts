@@ -29,12 +29,9 @@ export interface SendableSelection {
   withheld: WithheldFile[];
 }
 
-const envExamples = new Set([".env.example", ".env.sample"]);
-
 function isDeniedPath(path: string): string | undefined {
   const name = path.split("/").at(-1) ?? path;
-  if (name.startsWith(".env") && !envExamples.has(name))
-    return "credential file";
+  if (name.toLowerCase().startsWith(".env")) return "environment file";
   if (
     /\.(?:pem|key|p12|pfx)$/i.test(name) ||
     /^id_(?:rsa|ed25519)/i.test(name) ||
@@ -58,16 +55,6 @@ function matchesGlob(path: string, pattern: string): boolean {
     .replaceAll("\u0000", ".*")
     .replaceAll("\u0001", "(?:.*/)?");
   return new RegExp(`^${escaped}$`).test(path);
-}
-
-function envKeys(content: string): string {
-  return content
-    .split(/\r?\n/)
-    .map(
-      (line) =>
-        /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(line)?.[1] ?? "",
-    )
-    .join("\n");
 }
 
 function looksBinary(content: string): boolean {
@@ -127,11 +114,7 @@ export async function selectSendableFiles(
     }
     selection.files.push({
       path,
-      content: redactText(
-        envExamples.has(path.split("/").at(-1) ?? path)
-          ? envKeys(content)
-          : content,
-      ),
+      content: redactText(content),
     });
   }
   return selection;

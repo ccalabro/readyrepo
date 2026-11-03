@@ -55,14 +55,14 @@ describe("repository graph", () => {
     );
   });
 
-  it("records Databricks package, environment, and documentation evidence once per source signal", () => {
+  it("records Databricks package, source environment-name, and documentation evidence", () => {
     const graph = buildRepositoryGraph([
       file("README.md", "# Setup\nUse Databricks for workspace queries.\n"),
       file(
         "pyproject.toml",
         '[project]\ndependencies = ["databricks-sdk>=0.30"]\n',
       ),
-      file(".env.example", "DATABRICKS_HOST=https://workspace.example\n"),
+      file("src/settings.py", 'DATABRICKS_HOST = "configured by the app"\n'),
     ]);
     const databricks = graph.serviceCandidates.find(
       ({ name }) => name === "Databricks",
@@ -72,7 +72,7 @@ describe("repository graph", () => {
       expect.arrayContaining([
         expect.objectContaining({ path: "README.md", line: 2 }),
         expect.objectContaining({ path: "pyproject.toml", line: 2 }),
-        expect.objectContaining({ path: ".env.example", line: 1 }),
+        expect.objectContaining({ path: "src/settings.py", line: 1 }),
       ]),
     );
     expect(
@@ -178,7 +178,7 @@ describe("repository graph", () => {
   it("detects common services named by environment variable identifiers", () => {
     const graph = buildRepositoryGraph([
       file(
-        ".env.example",
+        "config/services.yaml",
         [
           "REDIS_URL",
           "MYSQL_HOST",
@@ -200,5 +200,17 @@ describe("repository graph", () => {
         "Google Cloud",
       ]),
     );
+  });
+
+  it("omits environment files and all their signals even when passed directly", () => {
+    const graph = buildRepositoryGraph([
+      file("README.md", "# Project\n"),
+      file(".env.example", "DATABRICKS_HOST=https://private.invalid\n"),
+      file("config/.env.production", "AWS_REGION=private\n"),
+      file(".envrc", "export REDIS_URL=private\n"),
+    ]);
+
+    expect(graph.files.map(({ path }) => path)).toEqual(["README.md"]);
+    expect(graph.serviceCandidates).toEqual([]);
   });
 });
