@@ -42,7 +42,7 @@ Every action below belongs to Cristian. The coding agent prepares the repository
 - [ ] After the final public-repository review, change repository visibility:
 
   ```sh
-  gh repo edit <github-username>/readyrepo --visibility public --accept-visibility-change-consequences
+  gh repo edit ccalabro/readyrepo --visibility public --accept-visibility-change-consequences
   ```
 
 - [ ] Create and push the release tag after publishing the matching package version:
@@ -63,5 +63,5 @@ Every action below belongs to Cristian. The coding agent prepares the repository
 - [ ] Revisit a GitHub Action after the package is published. The proposed action should write a job summary, support `--fail-on`, and optionally maintain a sticky pull-request comment. No action is part of this release.
 
   ```sh
-  gh issue create --repo <github-username>/readyrepo --title "Plan a GitHub Action for readyrepo" --body-file /path/to/action-proposal.md
+  gh issue create --repo ccalabro/readyrepo --title "Plan a GitHub Action for readyrepo" --body-file /path/to/action-proposal.md
   ```

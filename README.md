@@ -2,15 +2,52 @@
 
 Turn an AI coding readiness scan into findings people can verify and decisions a founder can act on. `readyrepo` wraps [harness-score](https://github.com/paladini/harness-score), then adds evidence, severity mapping, review outputs and a plain-language summary.
 
-![CI](https://github.com/<github-username>/readyrepo/actions/workflows/ci.yml/badge.svg) ![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)
+![CI](https://github.com/ccalabro/readyrepo/actions/workflows/ci.yml/badge.svg) ![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)
 
-## Quick start
+## How to use
+
+### Install from npm
+
+After the package is published, install the command globally:
 
 ```sh
-npx readyrepo scan . --out ./readyrepo-report
+npm install --global readyrepo
+readyrepo --version
 ```
 
-The scan reads the repository and writes report files to the output directory. It does not run the repository's code, install dependencies or make network requests.
+To run it once without a global install, use `npx readyrepo@latest` instead of `readyrepo` in the commands below.
+
+### Scan a repository
+
+```sh
+readyrepo scan /path/to/your/repository \
+  --format json,md,verification \
+  --out /tmp/readyrepo-report
+```
+
+The scan reads repository files and Git metadata. It does not run the repository's code or tests, install dependencies, or make network requests. Keeping `--out` outside the target leaves the repository unchanged.
+
+### Review the results
+
+Open `/tmp/readyrepo-report/summary.md` for the main decisions. Use `findings.json` as the detailed source of truth; `verification.md` and `notes.txt` provide evidence for review. To inspect one finding, use its ID from `findings.json`:
+
+```sh
+readyrepo explain AIR-M1 --out /tmp/readyrepo-report
+```
+
+Replace `AIR-M1` with an ID from your scan. readyrepo preserves harness-score's score and adds its evidence, severity mapping and summary; it does not calculate a separate readiness score.
+
+### Create local agent-file drafts
+
+```sh
+readyrepo agents /path/to/your/repository \
+  --no-llm \
+  --out /tmp/readyrepo-drafts
+```
+
+This creates deterministic `AGENTS.md` and `CLAUDE.md` drafts under `/tmp/readyrepo-drafts/agents/`. It makes no provider call and leaves the target unchanged. Review the drafts before copying them into the repository.
+
+For provider-assisted docs or agent files, run the relevant command with `--dry-run` first. It lists the files selected for input and estimates the token count without sending content. See [AI features and privacy](#ai-features-and-privacy) before making a live provider call.
 
 ## What it reports
 
@@ -46,9 +83,9 @@ Agent instruction files are useful for concrete commands, repository-specific co
 
 The tool credits harness-score and keeps its report intact. The initial scanner comparison was recorded on 2026-10-30. Scanner features and releases have since changed, so that comparison is historical rather than a current ranking. See the [scanner evaluation](docs/scanner-evaluation.md) for the versions, limits and re-run status. readyrepo continues to use harness-score 1.8.3 as its adapter.
 
-**[PLACEHOLDER: real provider runs with model, token counts and cost.]** The Phase 3 implementation used mocked provider responses only; see [the provider run log](docs/llm-runs.md).
+No live provider runs have been recorded yet; implementation tests use mocked responses. See [the provider run log](docs/llm-runs.md) for the details to record after a maintainer runs one.
 
-**[PLACEHOLDER: measured before/after scan after a maintainer edits the draft.]** See the [before/after workflow](docs/before-after.md).
+A disposable before/after scan on pinned Express moved harness-score from 39/105 (37%, L0) to 46/105 (44%, L1) after adding edited agent files; the Critical and High counts remained zero. This change raises checks for those files by construction and does not show that agents produce better code. See the [before/after results and reproduction steps](docs/before-after.md).
 
 ## Contributing
 

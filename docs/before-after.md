@@ -1,43 +1,57 @@
-# Before and after: agent files
+# Before and after: Express agent files
 
-This is a draft workflow for a later change to the public Express repository. No fork, branch, pull request, or after scan has been created.
+This measured example compares scans of a disposable copy of the same pinned Express commit before and after adding reviewed agent files. No upstream fork, push, or pull request was made.
 
-## Steps Cristian follows
+## Test setup
 
-1. Fork `expressjs/express` to his GitHub account, then clone the fork:
+- Repository: `expressjs/express`
+- Commit: `1c6f1b0fe4000977b9a7b4f34097e4d527dd9824`
+- readyrepo: `0.1.0`
+- harness-score: `1.8.3`
+- Target code, tests, and package scripts were not run. The scan output was written outside the disposable target.
+
+## Results
+
+| Measure              |         Before |          After |
+| -------------------- | -------------: | -------------: |
+| harness-score points | 39 / 105 (37%) | 46 / 105 (44%) |
+| harness-score level  | L0 Unharnessed |  L1 Documented |
+| Critical             |              0 |              0 |
+| High                 |              0 |              0 |
+| Medium               |              6 |              4 |
+| Low                  |              8 |              8 |
+
+The two changed scanner checks were `CTX-01` (agent context file present) and `CTX-02` (context file substantive). Both failed before and passed after, adding 7 earned points. The remaining findings are leads for human review.
+
+## What changed
+
+The generated `AGENTS.md` draft was expanded with repository-specific runtime, layout, test, lint, and change-workflow guidance. The package manifest supplied the Node.js engine range and exact npm scripts. `CLAUDE.md` imports the shared instructions with `@AGENTS.md`.
+
+The after-scan working tree was dirty because these two files were intentionally left uncommitted in the disposable copy. Both scans reported the same HEAD commit listed above.
+
+## Reproduce locally
+
+1. Check out the pinned Express commit and make a disposable copy that retains its `.git` directory.
+2. Run the baseline scan before adding files:
 
    ```sh
-   gh repo fork expressjs/express --clone=false
-   git clone https://github.com/<github-username>/express.git
-   cd express
+   readyrepo scan "$TARGET" --format json,md,verification --out "$OUT/before"
    ```
 
-2. Create a working branch and review the generated draft from [`examples/express/agents-draft/`](../examples/express/agents-draft/):
+3. Generate a local starting draft, then edit it to match the repository's actual commands and conventions:
 
    ```sh
-   git switch -c agent-instructions-draft
+   readyrepo agents "$TARGET" --no-llm --out "$OUT/drafts"
    ```
 
-3. Edit `AGENTS.md` and `CLAUDE.md` based on repository-specific commands and conventions, then commit and push the proposed changes:
+4. Copy the reviewed `AGENTS.md` and `CLAUDE.md` into the disposable target and scan again:
 
    ```sh
-   git add AGENTS.md CLAUDE.md
-   git commit -m "docs: add agent instructions"
-   git push -u origin agent-instructions-draft
+   readyrepo scan "$TARGET" --format json,md,verification --out "$OUT/after"
    ```
 
-4. Re-scan the changed fork at that branch:
+Compare `raw/harness-score.json`, `findings.json`, and `summary.md` from the two output directories. Keep both output directories outside the target.
 
-   ```sh
-   npx readyrepo scan . --out /tmp/readyrepo-after --format json,md,verification
-   ```
+## Limitation
 
-## What changed and why
-
-[PLACEHOLDER: Cristian records the files he changed and why.]
-
-## After scan
-
-[PLACEHOLDER: Cristian records the after-scan commit, findings, and verification output.]
-
-Adding files a scanner checks for raises its score by construction. The after scan can show that detected gaps were closed; it does not show that agents work better.
+Adding files that the scanner checks for raises the score by construction. This comparison shows that the detected documentation gaps closed; it does not show that coding agents produce better changes on real tasks.
