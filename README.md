@@ -49,7 +49,9 @@ readyrepo plan /path/to/your/repository \
   --out /tmp/readyrepo-report
 ```
 
-Review the listed files, findings and token estimate. readyrepo selects cited files, project manifests and CI configuration, and caps the provider prompt to about 12,000 input tokens to fit smaller context windows. Then repeat the command without `--dry-run`; readyrepo asks before sending in an interactive terminal. Add `--yes` to confirm explicitly in scripts. The generated `work-plan.md` is saved under the output directory, with a `WORK_PLAN_GENERATED.md` record. This command scans the repository again and leaves it unchanged.
+Review the listed files, findings and token estimate. readyrepo selects cited files, project manifests and CI configuration, and caps the prompt at 48,000 characters. Token estimates are approximate; the generation record shows actual provider usage. Then repeat the command without `--dry-run`; readyrepo asks before sending in an interactive terminal. Add `--yes` to confirm explicitly in scripts. The generated `work-plan.md` is saved under the output directory, with a `WORK_PLAN_GENERATED.md` record. This command scans the repository again and leaves it unchanged.
+
+For every command, option, output file and provider environment variable, see the [CLI reference](CLI.md). The installed CLI also provides `readyrepo --help` and `readyrepo <command> --help`.
 
 ### Create local agent-file drafts
 
@@ -61,7 +63,7 @@ readyrepo agents /path/to/your/repository \
 
 This creates deterministic `AGENTS.md` and `CLAUDE.md` drafts under `/tmp/readyrepo-drafts/agents/`. It makes no provider call and leaves the target unchanged. Review the drafts before copying them into the repository.
 
-For provider-assisted docs or agent files, run the relevant command with `--dry-run` first. It lists the files selected for input and estimates the token count without sending content. See [AI features and privacy](#ai-features-and-privacy) before making a live provider call.
+For provider-assisted docs or agent files, run the relevant command with `--dry-run` first. It lists the prioritized files selected for input, shows the bounded prompt size, and estimates tokens without sending content. Each request is capped at 32,000 prompt characters. See [AI features and privacy](#ai-features-and-privacy) before making a live provider call.
 
 ## What it reports
 

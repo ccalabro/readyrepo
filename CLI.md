@@ -1,0 +1,123 @@
+# CLI reference
+
+`readyrepo` scans repositories, explains findings, and optionally generates agent files, onboarding documents, or an AI-assisted work plan.
+
+Use built-in help to inspect the installed version:
+
+```sh
+readyrepo --help
+readyrepo <command> --help
+readyrepo --version
+```
+
+## Typical scan and plan workflow
+
+```sh
+# 1. Scan locally. This makes no provider call.
+readyrepo scan /path/to/repository \
+  --format json,md,verification \
+  --out /tmp/readyrepo-report
+
+# 2. Review summary.md, findings.json, and verification.md.
+readyrepo explain AIR-H1 --out /tmp/readyrepo-report
+
+# 3. Preview the optional AI-assisted plan. This makes no provider call.
+readyrepo plan /path/to/repository \
+  --provider openai \
+  --model <model-id> \
+  --dry-run \
+  --out /tmp/readyrepo-report
+
+# 4. Repeat without --dry-run to generate work-plan.md.
+readyrepo plan /path/to/repository \
+  --provider openai \
+  --model <model-id> \
+  --out /tmp/readyrepo-report
+```
+
+The `plan` command scans the target again. It writes `work-plan.md` and `WORK_PLAN_GENERATED.md` under the output directory; it does not modify the target repository. In an interactive terminal it asks before sending. Use `--yes` to confirm explicitly in scripts. Review the dry-run file list, findings and token estimate before a live run.
+
+## Commands
+
+### `scan [paths...]`
+
+Scan one or more repository paths and write findings, summaries and review artifacts. Scans do not run repository code, tests or install commands.
+
+```sh
+readyrepo scan ./service --format json,md,notes,verification --out /tmp/service-report
+readyrepo scan --targets targets.yaml --out /tmp/company-report
+```
+
+Options:
+
+| Option                 | Description                                                                                                              |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `--targets <file>`     | Read a YAML or JSON list of repository targets. Do not combine with positional paths.                                    |
+| `--out <directory>`    | Write reports here.                                                                                                      |
+| `--format <formats>`   | Comma-separated formats: `json`, `md`, `notes`, `verification`. Default: `json,md`.                                      |
+| `--raw`                | Print the raw harness-score JSON for exactly one positional path. Cannot be combined with `--targets`.                   |
+| `--fail-on <severity>` | `critical` returns a failing status when a Critical finding is present; `high` does so for any Critical or High finding. |
+
+For one repository, output includes `findings.json`, `summary.md`, and `raw/harness-score.json`; `notes.txt` and `verification.md` are included when requested. For multiple repositories, readyrepo also writes per-repository reports, `index.json`, a combined summary, and `cross-repo.json` when `json` is among the selected formats.
+
+### `explain <finding-id> --out <directory>`
+
+Print one finding's observation, evidence, reproduction command and remediation from `<directory>/findings.json`.
+
+```sh
+readyrepo explain AIR-H1 --out /tmp/service-report
+```
+
+### `plan <target> --provider <provider> --model <id>`
+
+Generate a repository-specific 30/60/90-day work plan from current findings and selected repository files. This is optional; `scan` remains local and deterministic.
+
+| Option                  | Description                                                                                                  |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `--provider <provider>` | Required. One of `openai`, `anthropic`, `xai`.                                                               |
+| `--model <id>`          | Required. Explicit provider model ID; readyrepo does not select one automatically.                           |
+| `--dry-run`             | List the selected files and findings and estimate input tokens. No provider call or plan files are produced. |
+| `--yes`                 | Skip the interactive send confirmation. Use only when explicitly authorizing the send.                       |
+| `--out <directory>`     | Write `work-plan.md` and `WORK_PLAN_GENERATED.md` here.                                                      |
+
+The matching API key must be set in the environment: `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or `XAI_API_KEY`. The provider receives selected redacted files and current findings. readyrepo bounds the prompt, verifies cited paths and lines, and rejects unknown finding IDs.
+
+### `agents <target>`
+
+Create `AGENTS.md` and `CLAUDE.md` drafts. By default this command uses a provider; add `--no-llm` for deterministic local drafts.
+
+```sh
+readyrepo agents ./service --no-llm --out /tmp/service-drafts
+readyrepo agents ./service --provider openai --model <model-id> --dry-run
+```
+
+Provider options:
+
+| Option                  | Description                                                                                 |
+| ----------------------- | ------------------------------------------------------------------------------------------- |
+| `--no-llm`              | Generate deterministic drafts without a provider. Cannot be combined with provider options. |
+| `--provider <provider>` | `openai`, `anthropic`, or `xai`. Required for provider-assisted output.                     |
+| `--model <id>`          | Required provider model ID.                                                                 |
+| `--dry-run`             | Show prioritized input files, prompt size and approximate token count without sending.      |
+| `--yes`                 | Skip the interactive send confirmation.                                                     |
+| `--out <directory>`     | Output directory. Agent drafts are written under `agents/`.                                 |
+| `--write`               | Also copy generated files into the target repository and print diffs.                       |
+| `--force`               | Allow replacing existing target files. Requires `--write`.                                  |
+
+### `docs <target>`
+
+Generate citation-checked `ARCHITECTURE.md` and `FIRST_WEEK.md` onboarding documents using a provider.
+
+```sh
+readyrepo docs ./service --provider openai --model <model-id> --dry-run
+```
+
+Provider, model, dry-run, confirmation, output and write options work as described for `agents`. Generated onboarding files are written under `docs/onboarding/` in the output directory. Add `--decisions` to request inferred decision records; these are labeled for human review. `--force` requires `--write`. For `docs` and provider-assisted `agents`, the CLI prioritizes evidence-linked files, project instructions, manifests, CI and active documentation/source files, then caps each prompt at 32,000 characters. Large files are truncated with a marker; the dry-run reports the exact prompt character count and an approximate token count.
+
+## Output directory
+
+Unless `--out` or `outputDir` in `readyrepo.config.yaml` is supplied, output goes under `readyrepo-out/<repository-name>`; multi-repository scans use `readyrepo-out/` as the root. `--write` is available only for `agents` and `docs`.
+
+## Provider privacy
+
+Use `--dry-run` before sending repository text. Git-ignored files, credentials, binaries and files with credential findings are excluded; `sendAllowlist` can narrow the input further. See [AI features and privacy](README.md#ai-features-and-privacy) for the full policy.
