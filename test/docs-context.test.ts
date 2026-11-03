@@ -46,10 +46,7 @@ function select(
     findings,
     graph,
     (selected, selectedGraph) =>
-      JSON.stringify({
-        files: selected,
-        services: selectedGraph.serviceCandidates,
-      }),
+      buildOnboardingPrompt(selected, findings, false, selectedGraph),
   );
 }
 
@@ -133,6 +130,16 @@ describe("documentation context selection", () => {
     ).toHaveLength(0);
   });
 
+  it("uses the root README as the first documentation seed ahead of agent instructions", () => {
+    const files = [
+      file("README.md", "# Product overview\n"),
+      file("CLAUDE.md", "# Agent instructions\n"),
+    ];
+    const selection = select(files, buildRepositoryGraph(files));
+
+    expect(selection.files[0]?.path).toBe("README.md");
+  });
+
   it("puts service candidates and evidence in the onboarding provider prompt", () => {
     const files = [
       file("README.md", "# Project\nConnect to Databricks for analytics.\n"),
@@ -146,5 +153,108 @@ describe("documentation context selection", () => {
     expect(prompt).toContain("DATABRICKS_HOST");
     expect(prompt).toContain("src/jobs.py");
     expect(prompt).toContain("candidate");
+  });
+
+  it("does not include service evidence from files omitted from provider input", () => {
+    const readme = file("README.md", "# Project\nStart here.\n");
+    const agentSkill = file(
+      ".claude/skills/setup.md",
+      "Use AWS for the example deployment.\n",
+    );
+    const files = [readme, agentSkill];
+    const graph = buildRepositoryGraph(files);
+    const prompt = buildOnboardingPrompt([readme], [], false, graph);
+
+    expect(prompt).not.toContain(".claude/skills/setup.md");
+    expect(prompt).not.toContain("AWS");
+  });
+
+  it("reserves source and manifest context when many cited docs compete for space", () => {
+    const documents = Array.from({ length: 8 }, (_, index) =>
+      file(
+        `docs/cited-${index}.md`,
+        `# Cited ${index}\n${"detail ".repeat(900)}`,
+      ),
+    );
+    const files = [
+      file("README.md", "# Project\n"),
+      ...documents,
+      file("pyproject.toml", '[project]\nname = "project"\n'),
+      file("src/main.py", "def main():\n    return 1\n"),
+    ];
+    const graph = buildRepositoryGraph(files);
+    const citedFindings = documents.map((document, index) => ({
+      ...finding,
+      id: `AIR-H${index}`,
+      evidence: [
+        {
+          kind: "file" as const,
+          path: document.path,
+          line: 1,
+          excerpt: "Cited",
+        },
+      ],
+    }));
+    const selection = select(files, graph, citedFindings);
+    const selectedPaths = selection.files.map(({ path }) => path);
+
+    expect(selectedPaths).toContain("pyproject.toml");
+    expect(selectedPaths).toContain("src/main.py");
+  });
+
+  it("reports a file as truncated when the marker makes its output longer than the original", () => {
+    const files = [file("README.md", `# Project\n${"x".repeat(5_970)}`)];
+    const selection = selectDocumentationContext(
+      files,
+      [],
+      buildRepositoryGraph(files),
+      (selected) => selected.map(({ content }) => content).join(""),
+    );
+
+    expect(selection.truncatedPaths).toContain("README.md");
+    expect(selection.files[0]?.content).toContain(
+      "[truncated for provider context]",
+    );
+  });
+
+  it("keeps prioritized service files ahead of generic long files under budget pressure", () => {
+    const serviceFiles = [
+      file(
+        "src/aws_client.py",
+        `AWS_REGION = "us-east-1"\n${"a".repeat(6_000)}`,
+      ),
+      file(
+        "src/redis_client.py",
+        `REDIS_URL = "redis://host"\n${"r".repeat(6_000)}`,
+      ),
+      file("src/mysql_client.py", `MYSQL_HOST = "db"\n${"m".repeat(6_000)}`),
+      file(
+        "src/azure_client.py",
+        `AZURE_TENANT_ID = "tenant"\n${"z".repeat(6_000)}`,
+      ),
+    ];
+    const files = [
+      file("README.md", `# Project\n${"overview ".repeat(700)}`),
+      file(
+        "pyproject.toml",
+        `name = "project"\n${"dependency = 'x'\n".repeat(300)}`,
+      ),
+      file("settings.yaml", `setting: true\n${"option: value\n".repeat(300)}`),
+      ...serviceFiles,
+      file(
+        "test/generic.test.py",
+        `def test_generic(): pass\n${"assert True\n".repeat(300)}`,
+      ),
+    ];
+    const graph = buildRepositoryGraph(files);
+    const selection = select(files, graph);
+    const selectedPaths = selection.files.map(({ path }) => path);
+
+    expect(selectedPaths).toEqual(
+      expect.arrayContaining(serviceFiles.map(({ path }) => path)),
+    );
+    expect(
+      buildOnboardingPrompt(selection.files, [], false, graph).length,
+    ).toBeLessThanOrEqual(maxGenerationPromptChars);
   });
 });

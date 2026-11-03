@@ -65,9 +65,8 @@ function envKeys(content: string): string {
     .split(/\r?\n/)
     .map(
       (line) =>
-        /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(line)?.[1],
+        /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(line)?.[1] ?? "",
     )
-    .filter((key): key is string => Boolean(key))
     .join("\n");
 }
 

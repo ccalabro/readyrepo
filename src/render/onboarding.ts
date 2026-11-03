@@ -130,6 +130,9 @@ export function renderOnboardingDocs(
       : [
           "- Review the current findings and choose a small verified improvement.",
         ]),
+    "",
+    "## Who to ask",
+    "[Human: add the repository owner or team contact.]",
   ];
   const output = new Map<string, string>([
     ["ARCHITECTURE.md", `${architecture.join("\n")}\n`],

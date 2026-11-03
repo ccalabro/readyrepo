@@ -22,3 +22,6 @@ Start with the verified setup commands, then follow the reading path to understa
 
 ## First small tasks
 - Keep the agent instructions focused. (AIR-M1)
+
+## Who to ask
+[Human: add the repository owner or team contact.]

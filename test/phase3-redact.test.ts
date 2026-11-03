@@ -126,6 +126,23 @@ describe("LLM input policy", () => {
     );
   });
 
+  it("preserves source line positions while reducing environment templates to keys", async () => {
+    const result = await selectSendableFiles(
+      context({
+        ".env.example":
+          "# Workspace settings\nDATABRICKS_HOST=https://workspace.invalid\n\nDATABRICKS_TOKEN=placeholder\n",
+      }),
+    );
+
+    expect(result.files[0]?.content.split("\n")).toEqual([
+      "",
+      "DATABRICKS_HOST",
+      "",
+      "DATABRICKS_TOKEN",
+      "",
+    ]);
+  });
+
   it("uses sendAllowlist as a further restriction and redacts selected text", async () => {
     const fake = `sk-${"B".repeat(32)}`;
     const repo = context({

@@ -111,4 +111,79 @@ describe("repository graph", () => {
     );
     expect(diagram).not.toContain(".next");
   });
+
+  it("ignores imports found only in comments or string literals", () => {
+    const graph = buildRepositoryGraph([
+      file(
+        "src/index.ts",
+        [
+          '// import "./line-comment.js";',
+          "const example = \"import './string-literal.js'\";",
+          '`\nimport "./template-literal.js";\n`;',
+          "/*",
+          'import "./block-comment.js";',
+          "*/",
+          'import "./actual.js";',
+        ].join("\n"),
+      ),
+      file("src/line-comment.ts", "export {};\n"),
+      file("src/string-literal.ts", "export {};\n"),
+      file("src/template-literal.ts", "export {};\n"),
+      file("src/block-comment.ts", "export {};\n"),
+      file("src/actual.ts", "export {};\n"),
+      file(
+        "dashboard/app.py",
+        '"""Documentation example.\nfrom .fake import run\n"""\nfrom .live import run\n',
+      ),
+      file("dashboard/fake.py", "def run(): pass\n"),
+      file("dashboard/live.py", "def run(): pass\n"),
+    ]);
+
+    expect(graph.edges).toEqual(
+      expect.arrayContaining([
+        { from: "src/index.ts", to: "src/actual.ts", kind: "import" },
+        { from: "dashboard/app.py", to: "dashboard/live.py", kind: "import" },
+      ]),
+    );
+    expect(graph.edges).toHaveLength(2);
+  });
+
+  it("supports multiline static imports and prefers an exact extension match", () => {
+    const graph = buildRepositoryGraph([
+      file("src/main.ts", 'import { run }\n  from "./client.js";\n'),
+      file("src/client.js", "export const run = () => {};\n"),
+      file("src/client.ts", "export const run = () => {};\n"),
+    ]);
+
+    expect(graph.edges).toEqual([
+      { from: "src/main.ts", to: "src/client.js", kind: "import" },
+    ]);
+  });
+
+  it("detects common services named by environment variable identifiers", () => {
+    const graph = buildRepositoryGraph([
+      file(
+        ".env.example",
+        [
+          "REDIS_URL",
+          "MYSQL_HOST",
+          "MONGODB_URI",
+          "AWS_REGION",
+          "AZURE_TENANT_ID",
+          "GCP_PROJECT",
+        ].join("\n"),
+      ),
+    ]);
+
+    expect(graph.serviceCandidates.map(({ name }) => name)).toEqual(
+      expect.arrayContaining([
+        "Redis",
+        "MySQL",
+        "MongoDB",
+        "AWS",
+        "Azure",
+        "Google Cloud",
+      ]),
+    );
+  });
 });

@@ -92,15 +92,18 @@ const serviceIndicators = [
     name: "AWS Systems Manager Parameter Store",
     pattern: /parameter store|\bssm\b/i,
   },
-  { name: "AWS", pattern: /\baws\b/i },
+  { name: "AWS", pattern: /(?<![A-Z0-9])aws(?![A-Z0-9])/i },
   { name: "Zyte", pattern: /zyte/i },
-  { name: "Redis", pattern: /\bredis\b/i },
-  { name: "MySQL", pattern: /\bmysql\b/i },
-  { name: "MongoDB", pattern: /\bmongodb\b/i },
+  { name: "Redis", pattern: /(?<![A-Z0-9])redis(?![A-Z0-9])/i },
+  { name: "MySQL", pattern: /(?<![A-Z0-9])mysql(?![A-Z0-9])/i },
+  { name: "MongoDB", pattern: /(?<![A-Z0-9])mongodb(?![A-Z0-9])/i },
   { name: "Elasticsearch", pattern: /elasticsearch/i },
   { name: "Snowflake", pattern: /snowflake/i },
-  { name: "Google Cloud", pattern: /google cloud|\bgcp\b/i },
-  { name: "Azure", pattern: /\bazure\b/i },
+  {
+    name: "Google Cloud",
+    pattern: /google cloud|(?<![A-Z0-9])gcp(?![A-Z0-9])/i,
+  },
+  { name: "Azure", pattern: /(?<![A-Z0-9])azure(?![A-Z0-9])/i },
 ];
 
 function isGeneratedPath(path: string): boolean {
@@ -196,6 +199,9 @@ function resolveJavaScriptImport(
 ): string | undefined {
   if (!specifier.startsWith(".")) return undefined;
   const normalizedSpecifier = specifier.split(/[?#]/, 1)[0] ?? specifier;
+  const exact = posix.normalize(posix.join(dirname(from), normalizedSpecifier));
+  if (exact !== ".." && !exact.startsWith("../") && files.has(exact))
+    return exact;
   const base = posix.normalize(
     posix.join(
       dirname(from),
@@ -231,14 +237,116 @@ function resolvePythonImport(
   return resolveModuleFile(base, files, [".py"], ["__init__.py"]);
 }
 
+function maskJavaScriptComments(content: string): string {
+  const characters = content.split("");
+  let quote: "'" | '"' | "`" | undefined;
+  let lineComment = false;
+  let blockComment = false;
+  let escaped = false;
+  for (let index = 0; index < characters.length; index += 1) {
+    const character = characters[index];
+    const next = characters[index + 1];
+    if (lineComment) {
+      if (character === "\n") lineComment = false;
+      else characters[index] = " ";
+      continue;
+    }
+    if (blockComment) {
+      if (character === "*" && next === "/") {
+        characters[index] = " ";
+        characters[index + 1] = " ";
+        index += 1;
+        blockComment = false;
+      } else if (character !== "\n" && character !== "\r") {
+        characters[index] = " ";
+      }
+      continue;
+    }
+    if (quote) {
+      if (quote === "`" && character !== "\n" && character !== "\r")
+        characters[index] = " ";
+      if (escaped) escaped = false;
+      else if (character === "\\") escaped = true;
+      else if (character === quote) quote = undefined;
+      continue;
+    }
+    if (character === "'" || character === '"' || character === "`") {
+      quote = character;
+      continue;
+    }
+    if (character === "/" && next === "/") {
+      characters[index] = " ";
+      characters[index + 1] = " ";
+      index += 1;
+      lineComment = true;
+    } else if (character === "/" && next === "*") {
+      characters[index] = " ";
+      characters[index + 1] = " ";
+      index += 1;
+      blockComment = true;
+    }
+  }
+  return characters.join("");
+}
+
+function maskPythonCommentsAndStrings(content: string): string {
+  const characters = content.split("");
+  let quote: "'" | '"' | "'''" | '"""' | undefined;
+  let lineComment = false;
+  let escaped = false;
+  for (let index = 0; index < characters.length; index += 1) {
+    const character = characters[index];
+    if (lineComment) {
+      if (character === "\n") lineComment = false;
+      else characters[index] = " ";
+      continue;
+    }
+    if (quote) {
+      if (quote.length === 3 && content.startsWith(quote, index)) {
+        characters[index] = " ";
+        characters[index + 1] = " ";
+        characters[index + 2] = " ";
+        index += 2;
+        quote = undefined;
+        escaped = false;
+        continue;
+      }
+      if (quote.length === 1 && escaped) escaped = false;
+      else if (quote.length === 1 && character === "\\") escaped = true;
+      else if (quote.length === 1 && character === quote) quote = undefined;
+      if (character !== "\n" && character !== "\r") characters[index] = " ";
+      continue;
+    }
+    if (character === "#") {
+      characters[index] = " ";
+      lineComment = true;
+    } else if (
+      (character === "'" || character === '"') &&
+      content[index + 1] === character &&
+      content[index + 2] === character
+    ) {
+      quote = `${character}${character}${character}` as "'''" | '"""';
+      characters[index] = " ";
+      characters[index + 1] = " ";
+      characters[index + 2] = " ";
+      index += 2;
+    } else if (character === "'" || character === '"') {
+      quote = character;
+      characters[index] = " ";
+    }
+  }
+  return characters.join("");
+}
+
 function importsFor(file: SendableFile, files: Set<string>): GraphEdge[] {
   const edges: GraphEdge[] = [];
   const extension = posix.extname(file.path).toLowerCase();
   if ([".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx"].includes(extension)) {
+    const source = maskJavaScriptComments(file.content);
     const importPattern =
-      /\b(?:import(?:\s+type)?\s+[^;\n]*?\s+from\s*|export\s+[^;\n]*?\s+from\s*)["']([^"']+)["']|\bimport\s*["']([^"']+)["']/g;
-    for (const match of file.content.matchAll(importPattern)) {
-      const specifier = match[1] ?? match[2];
+      /^\s*(?:import\s+(?:[^;]*?\s+from\s*)?|export\s+[^;]*?\s+from\s*)["']([^"']+)["']\s*;?\s*$/gm;
+    for (const match of source.matchAll(importPattern)) {
+      const specifier = match[1];
       if (!specifier) continue;
       const target = resolveJavaScriptImport(file.path, specifier, files);
       if (target) edges.push({ from: file.path, to: target, kind: "import" });
@@ -246,7 +354,8 @@ function importsFor(file: SendableFile, files: Set<string>): GraphEdge[] {
   } else if (extension === ".py") {
     const importPattern =
       /^\s*(?:from\s+([\w.]+)\s+import\b|import\s+([\w.]+))/gm;
-    for (const match of file.content.matchAll(importPattern)) {
+    const source = maskPythonCommentsAndStrings(file.content);
+    for (const match of source.matchAll(importPattern)) {
       const module = match[1] ?? match[2];
       if (!module) continue;
       const target = resolvePythonImport(file.path, module, files);

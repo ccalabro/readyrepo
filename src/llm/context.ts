@@ -5,6 +5,8 @@ import type { GraphFileCategory, RepositoryGraph } from "./repositoryGraph.js";
 export const maxGenerationPromptChars = 32_000;
 const maxGenerationFiles = 32;
 const maxGenerationFileChars = 6_000;
+const maxCoverageFileChars = 4_000;
+const maxServiceEvidenceFileChars = 2_500;
 const maxPriorityServiceFiles = 4;
 const truncationNote = "\n[truncated for provider context]";
 
@@ -156,7 +158,7 @@ function documentationPriority(
     if (linkedDocs.has(path)) return 115;
     if (["agents.md", "claude.md", "gemini.md"].includes(name)) return 110;
     if (isReadme(path) && !isProjectReadme(path, graph)) return 0;
-    if (isReadme(path)) return path.includes("/") ? 90 : 105;
+    if (isReadme(path)) return path.includes("/") ? 90 : 112;
     if (
       /^(?:architecture|development|contributing|getting[-_]started)\./i.test(
         name,
@@ -291,11 +293,31 @@ export function selectDocumentationContext(
       (a, b) => b.score - a.score || a.file.path.localeCompare(b.file.path),
     );
 
-  const evidence = candidates.filter(({ score }) => score >= 130);
-  const balanced = roundRobinByCategory(
-    candidates.filter(({ score }) => score < 130),
+  // Reserve one excerpt for repository docs, manifests, config, and source
+  // before expanding any category. Then prioritize remaining service evidence
+  // ahead of generic files such as tests.
+  const coverageCategories: GraphFileCategory[] = [
+    "docs",
+    "manifest",
+    "config",
+    "source",
+  ];
+  const coverage = coverageCategories.flatMap((category) => {
+    const candidate = candidates.find((item) => item.category === category);
+    return candidate ? [candidate] : [];
+  });
+  const coveragePaths = new Set(coverage.map(({ file }) => file.path));
+  const prioritizedServices = candidates.filter(
+    ({ file }) => servicePaths.has(file.path) && !coveragePaths.has(file.path),
   );
-  const ordered = [...evidence, ...balanced];
+  const remaining = candidates.filter(
+    ({ file }) => !coveragePaths.has(file.path) && !servicePaths.has(file.path),
+  );
+  const ordered = [
+    ...coverage,
+    ...prioritizedServices,
+    ...roundRobinByCategory(remaining),
+  ];
   const categories: Record<GraphFileCategory, number> = {
     docs: 0,
     manifest: 0,
@@ -319,9 +341,14 @@ export function selectDocumentationContext(
     if (unlinkedReadme && unlinkedReadmeCount >= 2) continue;
     const currentCount = categories[category];
     let low = 1;
+    const fileCharLimit = servicePaths.has(file.path)
+      ? maxServiceEvidenceFileChars
+      : coveragePaths.has(file.path)
+        ? maxCoverageFileChars
+        : maxGenerationFileChars;
     let high = Math.min(
       file.content.length,
-      maxGenerationFileChars - truncationNote.length,
+      fileCharLimit - truncationNote.length,
     );
     let best: SendableFile | undefined;
     while (low <= high) {
@@ -345,8 +372,7 @@ export function selectDocumentationContext(
     selected.push(best);
     categories[category] = currentCount + 1;
     if (unlinkedReadme) unlinkedReadmeCount += 1;
-    if (best.content.length < file.content.length)
-      truncatedPaths.push(file.path);
+    if (best.content.includes(truncationNote)) truncatedPaths.push(file.path);
   }
 
   return { files: selected, categories, truncatedPaths };

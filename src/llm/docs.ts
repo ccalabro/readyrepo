@@ -23,18 +23,23 @@ function compactGraphSummary(
         ({ from, to }) => selectedPaths.has(from) && selectedPaths.has(to),
       )
       .slice(0, 40),
-    serviceCandidates: graph.serviceCandidates.map((candidate) => {
-      const evidence = [...candidate.evidence].sort((a, b) => {
-        const rank = (signal: string) =>
-          signal.startsWith("dependency or SDK reference")
-            ? 0
-            : signal.startsWith("environment variable")
-              ? 1
-              : signal.startsWith("repository reference")
-                ? 2
-                : 3;
-        return rank(a.signal) - rank(b.signal) || a.path.localeCompare(b.path);
-      });
+    serviceCandidates: graph.serviceCandidates.flatMap((candidate) => {
+      const evidence = candidate.evidence
+        .filter(({ path }) => selectedPaths.has(path))
+        .sort((a, b) => {
+          const rank = (signal: string) =>
+            signal.startsWith("dependency or SDK reference")
+              ? 0
+              : signal.startsWith("environment variable")
+                ? 1
+                : signal.startsWith("repository reference")
+                  ? 2
+                  : 3;
+          return (
+            rank(a.signal) - rank(b.signal) || a.path.localeCompare(b.path)
+          );
+        });
+      if (!evidence.length) return [];
       return {
         name: candidate.name,
         status: "candidate; verify whether this integration is active",

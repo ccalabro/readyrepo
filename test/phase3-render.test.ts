@@ -141,6 +141,9 @@ describe("onboarding renderers", () => {
     expect(docs.get("ONBOARDING.md")).toContain("How to use this guide");
     expect(docs.get("ONBOARDING.md")).toContain("pnpm test");
     expect(docs.get("ONBOARDING.md")).toContain("AIR-H1");
+    expect(docs.get("ONBOARDING.md")).toContain(
+      "[Human: add the repository owner or team contact.]",
+    );
     expect(docs.get("ARCHITECTURE.md")).toContain("Databricks");
     expect(docs.get("ARCHITECTURE.md")).toContain("candidate; confirm");
     expect(docs.get("ARCHITECTURE.md")).toContain("src/jobs.py:4");

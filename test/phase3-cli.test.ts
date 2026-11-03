@@ -143,19 +143,28 @@ describe("Phase 3 generation CLI", () => {
         expect(stdout.join("")).toContain("Selected input categories:");
         expect(stdout.join("")).toMatch(/\s+source: \d+/);
       }
-      expect(
-        stdout
-          .join("")
-          .split("\n")
-          .filter((line) => line.startsWith("- "))
-          .map((line) => line.slice(2)),
-      ).toEqual([
-        ".github/workflows/ci.yml",
-        "AGENTS.md",
-        "package.json",
-        "src/index.ts",
-        "test/greet.test.ts",
-      ]);
+      const includedPaths = stdout
+        .join("")
+        .split("\n")
+        .filter((line) => line.startsWith("- "))
+        .map((line) => line.slice(2));
+      expect(includedPaths).toEqual(
+        command === "docs"
+          ? [
+              "AGENTS.md",
+              "package.json",
+              ".github/workflows/ci.yml",
+              "src/index.ts",
+              "test/greet.test.ts",
+            ]
+          : [
+              ".github/workflows/ci.yml",
+              "AGENTS.md",
+              "package.json",
+              "src/index.ts",
+              "test/greet.test.ts",
+            ],
+      );
       expect(stderr).toEqual([]);
       expect(fetchMock).not.toHaveBeenCalled();
       expect(await hashTree(target)).toBe(before);
