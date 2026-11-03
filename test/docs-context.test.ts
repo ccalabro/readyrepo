@@ -203,7 +203,7 @@ describe("documentation context selection", () => {
   });
 
   it("reports a file as truncated when the marker makes its output longer than the original", () => {
-    const files = [file("README.md", `# Project\n${"x".repeat(5_970)}`)];
+    const files = [file("README.md", `# Project\n${"x".repeat(3_970)}`)];
     const selection = selectDocumentationContext(
       files,
       [],
@@ -256,5 +256,35 @@ describe("documentation context selection", () => {
     expect(
       buildOnboardingPrompt(selection.files, [], false, graph).length,
     ).toBeLessThanOrEqual(maxGenerationPromptChars);
+  });
+
+  it("keeps remaining cited source files ahead of generic long candidates", () => {
+    const files = [
+      file("README.md", `# Project\n${"overview ".repeat(450)}`),
+      file("docs/other.md", `# Notes\n${"other doc ".repeat(500)}`),
+      file(
+        "pyproject.toml",
+        `name = "project"\n${"dependency = 'x'\n".repeat(250)}`,
+      ),
+      file("settings.yaml", `setting: true\n${"option: value\n".repeat(250)}`),
+      file("requirements.txt", `${"dependency==1.0\n".repeat(350)}`),
+      file(
+        "docker-compose.yml",
+        `services: {}\n${"option: value\n".repeat(350)}`,
+      ),
+      file("src/a.ts", `export const a = 1;\n${"a".repeat(4_000)}`),
+      file("src/b.ts", `export const b = 1;\n${"b".repeat(5_900)}`),
+    ];
+    const graph = buildRepositoryGraph(files);
+    const citedFindings = ["src/a.ts", "src/b.ts"].map((path, index) => ({
+      ...finding,
+      id: `AIR-S${index}`,
+      evidence: [
+        { kind: "file" as const, path, line: 1, excerpt: "export const" },
+      ],
+    }));
+    const selection = select(files, graph, citedFindings);
+
+    expect(selection.files.map(({ path }) => path)).toContain("src/b.ts");
   });
 });

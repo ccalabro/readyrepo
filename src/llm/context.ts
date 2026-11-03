@@ -313,10 +313,13 @@ export function selectDocumentationContext(
   const remaining = candidates.filter(
     ({ file }) => !coveragePaths.has(file.path) && !servicePaths.has(file.path),
   );
+  const remainingCited = remaining.filter(({ score }) => score >= 130);
+  const general = remaining.filter(({ score }) => score < 130);
   const ordered = [
     ...coverage,
     ...prioritizedServices,
-    ...roundRobinByCategory(remaining),
+    ...roundRobinByCategory(remainingCited),
+    ...roundRobinByCategory(general),
   ];
   const categories: Record<GraphFileCategory, number> = {
     docs: 0,

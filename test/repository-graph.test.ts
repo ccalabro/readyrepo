@@ -150,7 +150,7 @@ describe("repository graph", () => {
 
   it("supports multiline static imports and prefers an exact extension match", () => {
     const graph = buildRepositoryGraph([
-      file("src/main.ts", 'import { run }\n  from "./client.js";\n'),
+      file("src/main.ts", 'import { run }\n  from "./client.js"; run();\n'),
       file("src/client.js", "export const run = () => {};\n"),
       file("src/client.ts", "export const run = () => {};\n"),
     ]);
