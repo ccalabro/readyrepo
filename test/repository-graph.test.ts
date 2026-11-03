@@ -160,6 +160,21 @@ describe("repository graph", () => {
     ]);
   });
 
+  it("does not treat an export string literal as a re-export", () => {
+    const graph = buildRepositoryGraph([
+      file(
+        "src/index.ts",
+        'export const example = "example from \'./fake.js\'";\nimport "./live.js"; run();\n',
+      ),
+      file("src/fake.ts", "export {};\n"),
+      file("src/live.ts", "export {};\n"),
+    ]);
+
+    expect(graph.edges).toEqual([
+      { from: "src/index.ts", to: "src/live.ts", kind: "import" },
+    ]);
+  });
+
   it("detects common services named by environment variable identifiers", () => {
     const graph = buildRepositoryGraph([
       file(

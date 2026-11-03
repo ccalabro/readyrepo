@@ -344,7 +344,7 @@ function importsFor(file: SendableFile, files: Set<string>): GraphEdge[] {
   if ([".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx"].includes(extension)) {
     const source = maskJavaScriptComments(file.content);
     const importPattern =
-      /^\s*(?:import\s+(?:[^;]*?\s+from\s*)?|export\s+[^;]*?\s+from\s*)["']([^"']+)["']\s*;?/gm;
+      /^\s*(?:import\s+(?:[^;]*?\s+from\s*)?|export\s+(?:(?:type\s+)?(?:\*\s*(?:as\s+[\w$]+\s*)?|\{[^}]*\})\s+from\s*))["']([^"']+)["']\s*;?/gm;
     for (const match of source.matchAll(importPattern)) {
       const specifier = match[1];
       if (!specifier) continue;
