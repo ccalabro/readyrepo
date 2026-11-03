@@ -31,10 +31,26 @@ The scan found no Critical or High issues; review the remaining leads before rel
 - **Rules are scoped, not all always-on**
   - Evidence: `.github/instructions/generated-files.instructions.md:1` — ---
 
-## 30/60/90 days
-- **Days 1–30:** address Critical and High findings: None from this scan.
-- **Days 31–60:** address Medium findings: `AIR-M1` (0.5–1 engineer-days), `AIR-M2` (0.5–2 engineer-days), `AIR-M3` (0.5–2 engineer-days), `AIR-M4` (0.5–2 engineer-days), `AIR-M5` (0.5–2 engineer-days).
-- **Days 61–90:** address Low findings and keep agent instructions current: `AIR-L1` (0–0.5 engineer-days), `AIR-L2` (0–1 engineer-days), `AIR-L3` (0–0.5 engineer-days).
+## Suggested work order
+- **Align agent instructions with available commands**
+  - AIR-M2 (Medium; 0.5–2 engineer-days): AGENTS.md names `pnpm-workspace.yaml`, but no matching script or project target was found.
+  - AIR-M3 (Medium; 0.5–2 engineer-days): AGENTS.md names `pnpm.overrides`, but no matching script or project target was found.
+  - AIR-M4 (Medium; 0.5–2 engineer-days): AGENTS.md names `pnpm-lock.yaml`, but no matching script or project target was found.
+  - These estimates overlap; do not add them together.
+- **.gitignore covers environment files**
+  - AIR-M1 (Medium; 0.5–1 engineer-days): .gitignore has no .env pattern.
+- **A complete verification sequence is not discoverable**
+  - AIR-M5 (Medium; 0.5–2 engineer-days): A test, lint, and type-check command could not all be found in the project manifests.
+- **Formatter configured**
+  - AIR-L1 (Low; 0–0.5 engineer-days): No formatter configuration detected.
+- **Skills, subagents, and hooks are incomplete**
+  - AIR-L2 (Low; 0–1 engineer-days): Explicit workflows/commands defined; Custom subagent defined; Subagents declare name and description are missing or incomplete.
+- **CLAUDE.md does not import the shared agent instructions**
+  - AIR-L3 (Low; 0–0.5 engineer-days): Both AGENTS.md and CLAUDE.md exist, but CLAUDE.md does not include the shared instructions with @AGENTS.md.
+
+## Quick wins
+- AIR-L1 (0–0.5 engineer-days): Formatter configured
+- AIR-L3 (0–0.5 engineer-days): CLAUDE.md does not import the shared agent instructions
 
 ## What this scan can't see
 - Whether agents produce correct changes on real tasks
@@ -43,6 +59,6 @@ The scan found no Critical or High issues; review the remaining leads before rel
 - Runtime behavior and production reliability
 
 Commit: `9dc500a81983ab0d5718c79ba7d7c84caf08acf1`
-readyrepo 0.1.0; harness-score 1.8.3; mappingVersion 1.
+readyrepo 0.1.0; harness-score 1.8.3; mappingVersion 2.
 
 Scanner results are leads; re-run the commands in findings.json to check them.

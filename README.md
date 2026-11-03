@@ -37,6 +37,20 @@ readyrepo explain AIR-M1 --out /tmp/readyrepo-report
 
 Replace `AIR-M1` with an ID from your scan. readyrepo preserves harness-score's score and adds its evidence, severity mapping and summary; it does not calculate a separate readiness score.
 
+### Create an optional AI-assisted 30/60/90 plan
+
+The standard summary uses a deterministic, effort-aware work order. To generate a repository-specific timeline, run the optional `plan` command with a provider, model and matching API key:
+
+```sh
+readyrepo plan /path/to/your/repository \
+  --provider openai \
+  --model <model-id> \
+  --dry-run \
+  --out /tmp/readyrepo-report
+```
+
+Review the listed files, findings and token estimate. readyrepo selects cited files, project manifests and CI configuration, and caps the provider prompt to about 12,000 input tokens to fit smaller context windows. Then repeat the command without `--dry-run`; readyrepo asks before sending in an interactive terminal. Add `--yes` to confirm explicitly in scripts. The generated `work-plan.md` is saved under the output directory, with a `WORK_PLAN_GENERATED.md` record. This command scans the repository again and leaves it unchanged.
+
 ### Create local agent-file drafts
 
 ```sh
@@ -51,7 +65,7 @@ For provider-assisted docs or agent files, run the relevant command with `--dry-
 
 ## What it reports
 
-`findings.json` is the source of truth. Each lead cites a file and line or a read-only command and its result. `summary.md` groups the most important findings into decisions and a 30/60/90-day sequence. `notes.txt` and `verification.md` make it easier to review the results with a team.
+`findings.json` is the source of truth. Each lead cites a file and line or a read-only command and its result. `summary.md` groups related work into a suggested work order, keeps estimates attached to each finding, and calls out quick wins. Related estimates can overlap, so grouped estimates are not meant to be added together. `notes.txt` and `verification.md` make it easier to review the results with a team.
 
 readyrepo does not create its own readiness score. It preserves the score from harness-score and adds a versioned severity mapping, evidence resolution, known-miss corrections and a few supplementary checks.
 
@@ -69,11 +83,11 @@ Use `--targets targets.yaml` to scan a set of repositories. readyrepo writes per
 
 ## AI features and privacy
 
-`readyrepo agents <target> --no-llm` creates deterministic starter files locally. For provider-assisted agent files, use `readyrepo agents <target> --provider <openai|anthropic|xai> --model <model-id>`. `readyrepo docs <target> --provider <provider> --model <model-id>` creates `ARCHITECTURE.md` and `FIRST_WEEK.md`; add `--decisions` for inferred decision records. No provider model is selected automatically.
+`readyrepo agents <target> --no-llm` creates deterministic starter files locally. For provider-assisted agent files, use `readyrepo agents <target> --provider <openai|anthropic|xai> --model <model-id>`. `readyrepo docs <target> --provider <provider> --model <model-id>` creates `ARCHITECTURE.md` and `FIRST_WEEK.md`; add `--decisions` for inferred decision records. `readyrepo plan <target> --provider <provider> --model <model-id>` creates an AI-assisted 30/60/90 work plan. No provider model is selected automatically.
 
 Before sending, run the command with `--dry-run` to see the exact included file list and an approximate input-token count. Without `--yes`, an interactive run asks before sending. A non-interactive run needs `--yes`. Credential files, ignored files, binaries, files with credential findings and non-allowlisted files are excluded. `.env.example` and `.env.sample` contribute key names only. Selected text passes through the redactor, and generated paths, line numbers, finding IDs and commands are checked before rendering. Unsupported claims are dropped and listed in `GENERATED.md`.
 
-Generated files go under the output directory by default. `--write` copies them into the target and prints a diff; replacing existing files also requires `--force`. Review generated claims before adopting them. See [the privacy notes](docs/privacy.md) for details.
+Generated files go under the output directory by default. `--write` copies agent and onboarding files into the target and prints a diff; replacing existing files also requires `--force`. Work plans are written only to the output directory. Review generated claims and estimates before adopting or scheduling them. See [the privacy notes](docs/privacy.md) for details.
 
 ## Why agent files stay short
 

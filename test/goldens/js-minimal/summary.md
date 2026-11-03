@@ -3,15 +3,15 @@
 The scan found 2 High-priority issues that could make agent changes hard to verify.
 
 ## Three decisions to make
-- Decide whether to address **Test files actually exist** now (AIR-H1). No test files detected (*.test.*, *_test.go, test_*.py, tests/ …).
 - Decide whether to address **CI runs the test suite** now (AIR-H2). No CI configuration to inspect.
+- Decide whether to address **Test files actually exist** now (AIR-H1). No test files detected (*.test.*, *_test.go, test_*.py, tests/ …).
 - Decide whether to address **No root agent context file found** now (AIR-M1). No AGENTS.md, CLAUDE.md, or GEMINI.md at repository root, and no .claude/CLAUDE.md or .claude/AGENTS.md project instructions.
 
 ## Top findings
+- **CI runs the test suite** (AIR-H2, High; 0.5–2 engineer-days). No CI configuration to inspect.
+  - Evidence: `rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:\.github/workflows/|\.circleci/|\.buildkite/))$'` → (no output)
 - **Test files actually exist** (AIR-H1, High; 2–5 engineer-days). No test files detected (*.test.*, *_test.go, test_*.py, tests/ …).
   - Evidence: `rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:^|/)(?:test|tests)/)$'` → (no output)
-- **CI runs the test suite** (AIR-H2, High; 2–5 engineer-days). No CI configuration to inspect.
-  - Evidence: `rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:\.github/workflows/|\.circleci/|\.buildkite/))$'` → (no output)
 - **No root agent context file found** (AIR-M1, Medium; 0.5–1 engineer-days). No AGENTS.md, CLAUDE.md, or GEMINI.md at repository root, and no .claude/CLAUDE.md or .claude/AGENTS.md project instructions.
   - Evidence: `rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:AGENTS\.md)$'` → (no output)
 - **Agent context file is substantive** (AIR-M2, Medium; 0.5–1 engineer-days). No agent context file to evaluate.
@@ -31,10 +31,62 @@ The scan found 2 High-priority issues that could make agent changes hard to veri
 - **MCP configuration free of credentials**
   - Evidence: `rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:^|/)(?:\.mcp\.json|mcp\.json)$)$'` → (no output)
 
-## 30/60/90 days
-- **Days 1–30:** address Critical and High findings: `AIR-H1` (2–5 engineer-days), `AIR-H2` (2–5 engineer-days).
-- **Days 31–60:** address Medium findings: `AIR-M1` (0.5–1 engineer-days), `AIR-M2` (0.5–1 engineer-days), `AIR-M3` (0.5–2 engineer-days), `AIR-M4` (0.5–2 engineer-days), `AIR-M5` (0.5–2 engineer-days), `AIR-M6` (0.5–2 engineer-days), `AIR-M7` (0.5–1 engineer-days), `AIR-M8` (0.5–1 engineer-days), `AIR-M9` (0.5–2 engineer-days).
-- **Days 61–90:** address Low findings and keep agent instructions current: `AIR-L1` (0–0.5 engineer-days), `AIR-L2` (0–0.5 engineer-days), `AIR-L3` (0–0.5 engineer-days), `AIR-L4` (0–0.5 engineer-days), `AIR-L5` (0–0.5 engineer-days), `AIR-L6` (0–0.5 engineer-days), `AIR-L7` (0–0.5 engineer-days), `AIR-L8` (0–0.5 engineer-days), `AIR-L9` (0–1 engineer-days), `AIR-L10` (0–0.5 engineer-days), `AIR-L11` (0–0.5 engineer-days).
+## Suggested work order
+- **Set up CI pipeline checks**
+  - AIR-H2 (High; 0.5–2 engineer-days): No CI configuration to inspect.
+  - AIR-M5 (Medium; 0.5–2 engineer-days): No CI configuration detected (GitHub Actions, GitLab CI, CircleCI…).
+  - AIR-M6 (Medium; 0.5–2 engineer-days): No CI configuration to inspect.
+  - These estimates overlap; do not add them together.
+- **Test files actually exist**
+  - AIR-H1 (High; 2–5 engineer-days): No test files detected (*.test.*, *_test.go, test_*.py, tests/ …).
+- **No root agent context file found**
+  - AIR-M1 (Medium; 0.5–1 engineer-days): No AGENTS.md, CLAUDE.md, or GEMINI.md at repository root, and no .claude/CLAUDE.md or .claude/AGENTS.md project instructions.
+- **Agent context file is substantive**
+  - AIR-M2 (Medium; 0.5–1 engineer-days): No agent context file to evaluate.
+- **Linter configured**
+  - AIR-M3 (Medium; 0.5–2 engineer-days): No linter configuration detected.
+- **Type checking in place**
+  - AIR-M4 (Medium; 0.5–2 engineer-days): No type-checker configuration for detected ecosystem(s): node.
+- **.gitignore covers environment files**
+  - AIR-M7 (Medium; 0.5–1 engineer-days): No .gitignore to inspect.
+- **Dependency lockfile committed**
+  - AIR-M8 (Medium; 0.5–1 engineer-days): Manifest present but no lockfile (expected one of: package-lock.json, pnpm-lock.yaml, yarn.lock, bun.lockb, bun.lock).
+- **A complete verification sequence is not discoverable**
+  - AIR-M9 (Medium; 0.5–2 engineer-days): A test, lint, and type-check command could not all be found in the project manifests.
+- **Scoped rules in use**
+  - AIR-L1 (Low; 0–0.5 engineer-days): No scoped rule files found (.cursor/rules, .windsurf/rules, .clinerules, .continue/rules, .github/instructions, .agents/rules, .claude/rules, nested AGENTS.md/CLAUDE.md, …).
+- **A single-test command is not discoverable**
+  - AIR-L10 (Low; 0–0.5 engineer-days): No test file and manifest combination showed how to run one test file.
+- **A setup command is not documented**
+  - AIR-L11 (Low; 0–0.5 engineer-days): No common dependency-install or setup command was found in the README, agent instructions or project manifests.
+- **Rules have valid frontmatter**
+  - AIR-L2 (Low; 0–0.5 engineer-days): No rules found to validate.
+- **Rules are scoped, not all always-on**
+  - AIR-L3 (Low; 0–0.5 engineer-days): No rules found.
+- **No bloated rules (≤500 lines each)**
+  - AIR-L4 (Low; 0–0.5 engineer-days): No rules found.
+- **Formatter configured**
+  - AIR-L5 (Low; 0–0.5 engineer-days): No formatter configuration detected.
+- **Pre-commit checks installed**
+  - AIR-L6 (Low; 0–0.5 engineer-days): No pre-commit hook tooling detected.
+- **.gitignore present**
+  - AIR-L7 (Low; 0–0.5 engineer-days): No .gitignore at repository root.
+- **License present**
+  - AIR-L8 (Low; 0–0.5 engineer-days): No LICENSE file at repository root.
+- **Skills, subagents, and hooks are incomplete**
+  - AIR-L9 (Low; 0–1 engineer-days): At least one agent skill defined; Skills declare name and description; Explicit workflows/commands defined; Skill descriptions are trigger-worthy; Custom subagent defined; Subagents declare name and description; Hooks configuration present and valid JSON; Hook events and handlers are structurally valid; Gate hook guards risky operations; Feedback hook observes agent output; Hook scripts exist in the repository are missing or incomplete.
+
+## Quick wins
+- AIR-L1 (0–0.5 engineer-days): Scoped rules in use
+- AIR-L10 (0–0.5 engineer-days): A single-test command is not discoverable
+- AIR-L11 (0–0.5 engineer-days): A setup command is not documented
+- AIR-L2 (0–0.5 engineer-days): Rules have valid frontmatter
+- AIR-L3 (0–0.5 engineer-days): Rules are scoped, not all always-on
+- AIR-L4 (0–0.5 engineer-days): No bloated rules (≤500 lines each)
+- AIR-L5 (0–0.5 engineer-days): Formatter configured
+- AIR-L6 (0–0.5 engineer-days): Pre-commit checks installed
+- AIR-L7 (0–0.5 engineer-days): .gitignore present
+- AIR-L8 (0–0.5 engineer-days): License present
 
 ## What this scan can't see
 - Whether agents produce correct changes on real tasks
@@ -44,6 +96,6 @@ The scan found 2 High-priority issues that could make agent changes hard to veri
 - Harness checks not applicable: HYG-08
 
 Commit: `45aa5c3580d015d4a157bbcf8fd5da07c686e68b`
-readyrepo 0.1.0; harness-score 1.8.3; mappingVersion 1.
+readyrepo 0.1.0; harness-score 1.8.3; mappingVersion 2.
 
 Scanner results are leads; re-run the commands in findings.json to check them.

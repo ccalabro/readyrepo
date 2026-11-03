@@ -1,6 +1,6 @@
 import type { CheckResult } from "harness-score";
 
-export const mappingVersion = "1" as const;
+export const mappingVersion = "2" as const;
 
 export type Severity = "Critical" | "High" | "Medium" | "Low";
 export interface DaysEstimate {
@@ -44,6 +44,7 @@ const groupedPrefixes = ["SKL-", "AGT-", "HKS-"];
 export function severityForCheckId(id: string): SeverityRule {
   if (critical.has(id))
     return { severity: "Critical", days: { low: 0.5, high: 1 } };
+  if (id === "CI-02") return { severity: "High", days: { low: 0.5, high: 2 } };
   if (high.has(id)) return { severity: "High", days: { low: 2, high: 5 } };
   if (medium.has(id)) {
     return id.startsWith("CTX-") || id === "HYG-02" || id === "HYG-07"

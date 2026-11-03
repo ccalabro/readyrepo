@@ -4,6 +4,7 @@ import type {
   FindingsDocument,
   IndexDocument,
 } from "../findings/schema.js";
+import { renderActionPlan } from "./actionPlan.js";
 
 interface SummaryRepo {
   name: string;
@@ -75,26 +76,6 @@ function crossEvidence(finding: CrossRepoFinding): string {
       return `${item.repo}: \`${item.command}\` → ${item.result}`;
     })
     .join("; ");
-}
-
-function range(finding: Finding | CrossRepoFinding): string {
-  return finding.days
-    ? `${finding.days.low}–${finding.days.high} days`
-    : "estimate unavailable";
-}
-
-function ids(
-  findings: Array<Finding | CrossRepoFinding>,
-  severities: Array<Finding["severity"]>,
-): string {
-  const matching = findings.filter((finding) =>
-    severities.includes(finding.severity),
-  );
-  return matching.length
-    ? matching
-        .map((finding) => `\`${finding.id}\` (${range(finding)})`)
-        .join(", ")
-    : "None from this scan";
 }
 
 export function renderCombinedSummary(
@@ -180,16 +161,15 @@ export function renderCombinedSummary(
       );
   }
 
-  const allFindings: Array<Finding | CrossRepoFinding> = [
-    ...repos.flatMap((repo) => repo.document.findings),
-    ...crossFindings,
+  const planItems = [
+    ...repos.flatMap((repo) =>
+      repo.document.findings.map((finding) => ({ finding, repo: repo.name })),
+    ),
+    ...crossFindings.map((finding) => ({ finding, repo: "cross-repo" })),
   ];
   lines.push(
     "",
-    "## 30/60/90 days",
-    `- **Days 1–30:** Critical and High: ${ids(allFindings, ["Critical", "High"])}.`,
-    `- **Days 31–60:** Medium: ${ids(allFindings, ["Medium"])}.`,
-    `- **Days 61–90:** Low findings and agent-file upkeep: ${ids(allFindings, ["Low"])}.`,
+    ...renderActionPlan(planItems),
     "",
     "## What this scan can't see",
   );

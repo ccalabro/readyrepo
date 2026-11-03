@@ -65,7 +65,8 @@ describe("founder summary renderer", () => {
     expect(output).toContain("AIR-H1");
     expect(output).not.toContain("Finding AIR-M1");
     expect(output).toContain("## Three decisions to make");
-    expect(output).toContain("## 30/60/90 days");
+    expect(output).toContain("## Suggested work order");
+    expect(output).not.toContain("30/60/90");
     expect(output).toContain("README.md:4");
     expect(output).toContain("What this scan can't see");
     expect(output).toContain("Scanner results are leads;");
@@ -96,5 +97,47 @@ describe("founder summary renderer", () => {
       ],
     });
     expect(output).not.toMatch(/setup +\n/);
+  });
+
+  it("groups overlapping CI checks and preserves their separate estimates", () => {
+    const checks = [
+      ["AIR-M2", "Medium", "CI-01", "CI pipeline configured", 0.5, 2],
+      ["AIR-H1", "High", "CI-02", "CI runs the test suite", 2, 5],
+      ["AIR-M3", "Medium", "CI-03", "CI runs lint / type checks", 0.5, 2],
+    ] as const;
+    const output = renderSummary({
+      ...base,
+      findings: checks.map(([id, severity, sourceCheck, title, low, high]) => ({
+        ...finding(id, severity),
+        title,
+        source: { scanner: "harness-score", check: sourceCheck },
+        days: { low, high },
+      })),
+    });
+
+    expect(output).toContain("Set up CI pipeline checks");
+    expect(output).toContain("AIR-M2");
+    expect(output).toContain("AIR-H1");
+    expect(output).toContain("AIR-M3");
+    expect(output).toContain("estimates overlap");
+    expect(output).toContain("0.5–2 engineer-days");
+    expect(output).toContain("2–5 engineer-days");
+    expect(output).not.toContain("Days 1–30");
+    expect(output).not.toContain("Days 31–60");
+    expect(output).not.toContain("Days 61–90");
+  });
+
+  it("lists sub-day findings as quick wins rather than scheduling them later", () => {
+    const output = renderSummary({
+      ...base,
+      findings: [
+        { ...finding("AIR-L1", "Low"), days: { low: 0, high: 0.5 } },
+        { ...finding("AIR-L2", "Low"), days: { low: 0.5, high: 1 } },
+      ],
+    });
+    const quickWins = output.split("## Quick wins")[1] ?? "";
+    expect(quickWins).toContain("AIR-L1");
+    expect(quickWins).not.toContain("AIR-L2");
+    expect(quickWins).toContain("0–0.5 engineer-days");
   });
 });

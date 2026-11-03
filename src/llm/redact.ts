@@ -82,6 +82,7 @@ export async function selectSendableFiles(
   context: RepoContext,
   sendAllowlist?: string[],
   credentialPaths: string[] = [],
+  includePaths?: Set<string>,
 ): Promise<SendableSelection> {
   const tracked = new Set(
     (
@@ -99,6 +100,7 @@ export async function selectSendableFiles(
   const credentials = new Set(credentialPaths);
   const selection: SendableSelection = { files: [], withheld: [] };
   for (const path of (await context.listFiles()).sort()) {
+    if (includePaths && !includePaths.has(path)) continue;
     if (!tracked.has(path)) {
       selection.withheld.push({ path, reason: "git-ignored" });
       continue;

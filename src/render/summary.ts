@@ -3,6 +3,7 @@ import type {
   Finding,
   FindingsDocument,
 } from "../findings/schema.js";
+import { renderActionPlan } from "./actionPlan.js";
 
 function headline(document: FindingsDocument): [string, string] {
   const critical = document.findings.filter(
@@ -58,20 +59,6 @@ function orderedFindings(findings: Finding[]): Finding[] {
     );
 }
 
-function dayIds(
-  findings: Finding[],
-  severities: Finding["severity"][],
-): string {
-  const matches = findings.filter((finding) =>
-    severities.includes(finding.severity),
-  );
-  return matches.length
-    ? matches
-        .map((finding) => `\`${finding.id}\` (${dayRange(finding)})`)
-        .join(", ")
-    : "None from this scan";
-}
-
 export function renderSummary(document: FindingsDocument): string {
   const [title, why] = headline(document);
   const priorities = orderedFindings(document.findings);
@@ -108,10 +95,7 @@ export function renderSummary(document: FindingsDocument): string {
 
   lines.push(
     "",
-    "## 30/60/90 days",
-    `- **Days 1–30:** address Critical and High findings: ${dayIds(document.findings, ["Critical", "High"])}.`,
-    `- **Days 31–60:** address Medium findings: ${dayIds(document.findings, ["Medium"])}.`,
-    `- **Days 61–90:** address Low findings and keep agent instructions current: ${dayIds(document.findings, ["Low"])}.`,
+    ...renderActionPlan(document.findings.map((finding) => ({ finding }))),
     "",
     "## What this scan can't see",
   );

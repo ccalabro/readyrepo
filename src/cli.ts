@@ -25,6 +25,14 @@ import { generateAgentAdditions } from "./llm/agentLlm.js";
 import { generateAgentFiles } from "./llm/agents.js";
 import { generateOnboardingContent } from "./llm/docs.js";
 import {
+  buildWorkPlanPrompt,
+  generateWorkPlan,
+  selectWorkPlanFiles,
+  selectWorkPlanPaths,
+  toVerifiableWorkPlan,
+  verifiedWorkPlanSchema,
+} from "./llm/plan.js";
+import {
   createLlmProvider,
   type LlmProvider,
   type ProviderName,
@@ -33,6 +41,7 @@ import { redactModelOutput, selectSendableFiles } from "./llm/redact.js";
 import { agentAdditionSchema, onboardingSchema } from "./llm/schemas.js";
 import { verifyCitations } from "./llm/verifier.js";
 import { buildFindingsDocument } from "./normalize/normalize.js";
+import { mappingVersion } from "./normalize/severity.js";
 import { renderCombinedSummary } from "./render/combinedSummary.js";
 import { renderConsole } from "./render/console.js";
 import { renderNotes } from "./render/notes.js";
@@ -48,6 +57,7 @@ import {
   renderCombinedVerification,
   renderVerification,
 } from "./render/verification.js";
+import { renderWorkPlan } from "./render/workPlan.js";
 import { redactText } from "./security/redaction.js";
 import {
   parseTargetsFile,
@@ -95,6 +105,14 @@ interface DocsOptions extends Omit<AgentOptions, "llm"> {
   decisions?: boolean;
 }
 
+interface PlanOptions {
+  provider?: ProviderName;
+  model?: string;
+  dryRun?: boolean;
+  yes?: boolean;
+  out?: string;
+}
+
 interface ScannedTarget {
   target: TargetSpec;
   context: RepoContext;
@@ -111,6 +129,12 @@ interface TargetError {
 
 function json(value: unknown): string {
   return `${JSON.stringify(value, null, 2)}\n`;
+}
+
+function safeErrorDetail(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  const redacted = redactText(message).replace(/\s+/g, " ").trim();
+  return redacted.slice(0, 300) || "Unknown error";
 }
 
 async function readConfig(cwd: string): Promise<ReadyRepoConfig> {
@@ -318,7 +342,7 @@ async function runScan(
   if (multi) {
     const index: IndexDocument = indexSchema.parse({
       schemaVersion: "1.0",
-      tool: { name: "readyrepo", version, mappingVersion: "1" },
+      tool: { name: "readyrepo", version, mappingVersion },
       ...(selection.company ? { company: selection.company } : {}),
       generatedAt: new Date().toISOString(),
       repos: successes.map(({ target, document }) => ({
@@ -436,6 +460,141 @@ function credentialFindingPaths(
     }
   }
   return [...paths];
+}
+
+async function runPlan(
+  targetPath: string,
+  options: PlanOptions,
+  io: CliIO,
+  cwd: string,
+  dependencies: CliDependencies,
+): Promise<number> {
+  if (!options.provider) throw new Error("--provider is required.");
+  if (!options.model?.trim()) throw new Error("--model is required.");
+  const config = await readConfig(cwd);
+  const target = resolve(cwd, targetPath);
+  if (!(await stat(target)).isDirectory())
+    throw new Error("The target must be a directory.");
+  const scanned = await scanTarget(
+    { name: target.split(/[\\/]/).at(-1) ?? "repository", path: target },
+    config,
+  );
+  const paths = await scanned.context.listFiles();
+  const planPaths = new Set(
+    selectWorkPlanPaths(paths, scanned.document.findings),
+  );
+  const eligibleFiles = await selectSendableFiles(
+    scanned.context,
+    config.sendAllowlist,
+    credentialFindingPaths(scanned.document.findings, paths),
+    planPaths,
+  );
+  const planFiles = selectWorkPlanFiles(
+    eligibleFiles.files,
+    scanned.document.findings,
+  );
+  if (!planFiles.length)
+    throw new Error(
+      "No eligible repository files were found for planning. Check the sendAllowlist configuration or add a README or project manifest.",
+    );
+  const prompt = buildWorkPlanPrompt(planFiles, scanned.document.findings);
+  const tokenEstimate = Math.ceil(prompt.length / 4);
+  io.stdout(`Files included in provider input (${planFiles.length}):\n`);
+  for (const file of planFiles) io.stdout(`- ${file.path}\n`);
+  io.stdout("Findings included:\n");
+  for (const finding of scanned.document.findings)
+    io.stdout(`- ${finding.id} (${finding.severity}): ${finding.title}\n`);
+  io.stdout(`Estimated input tokens: about ${tokenEstimate}\n`);
+  if (options.dryRun) return 0;
+
+  const provider = dependencies.createProvider(options.provider, options.model);
+  if (!options.yes) {
+    if (!io.confirm) {
+      io.stderr(
+        "This session is non-interactive; rerun with --yes to send these files.\n",
+      );
+      return 2;
+    }
+    if (
+      !(await io.confirm(
+        `Send ${planFiles.length} files and ${scanned.document.findings.length} findings (about ${tokenEstimate} tokens) to ${options.provider}? [y/N] `,
+      ))
+    ) {
+      io.stdout("Cancelled; no files were sent.\n");
+      return 0;
+    }
+  }
+
+  try {
+    const result = await generateWorkPlan(
+      provider,
+      planFiles,
+      scanned.document.findings,
+    );
+    const verified = await verifyCitations(
+      redactModelOutput(toVerifiableWorkPlan(result.output)),
+      scanned.context,
+      scanned.document.findings.map(({ id }) => id),
+    );
+    const parsed = verifiedWorkPlanSchema.safeParse(verified.value);
+    if (!parsed.success) {
+      io.stderr(
+        "Generated work plan did not pass evidence validation; no files were written.\n",
+      );
+      return 2;
+    }
+    const validFindingIds = new Set(
+      scanned.document.findings.map(({ id }) => id),
+    );
+    const invalidFindingId = Object.values(parsed.data.phases)
+      .flat()
+      .flatMap((task) => task.findingIds)
+      .find((id) => !validFindingIds.has(id));
+    if (invalidFindingId) {
+      io.stderr(
+        `Generated work plan refers to unknown finding ${invalidFindingId}; no files were written.\n`,
+      );
+      return 2;
+    }
+    const out = resolve(
+      cwd,
+      options.out ?? config.outputDir ?? `readyrepo-out/${scanned.target.name}`,
+    );
+    await mkdir(out, { recursive: true });
+    const plan = renderWorkPlan(parsed.data, {
+      repo: scanned.document.repo.name,
+      commit: scanned.document.repo.commit,
+      provider: options.provider,
+      model: options.model,
+    });
+    await writeFile(resolve(out, "work-plan.md"), `${plan}\n`);
+    await writeFile(
+      resolve(out, "WORK_PLAN_GENERATED.md"),
+      `${[
+        "# Work plan generation record",
+        "",
+        `- Provider: ${options.provider}`,
+        `- Model: ${options.model}`,
+        `- Commit: ${scanned.document.repo.commit}`,
+        `- Input tokens: ${result.usage.inputTokens ?? tokenEstimate}`,
+        `- Output tokens: ${result.usage.outputTokens ?? 0}`,
+        `- Files sent: ${planFiles.map(({ path }) => `\`${path}\``).join(", ") || "none"}`,
+        `- Evidence claims dropped: ${verified.dropped.length}`,
+        ...verified.dropped.map(
+          ({ claim, reason }) => `  - ${claim}: ${reason}`,
+        ),
+      ].join("\n")}\n`,
+    );
+    io.stdout(
+      `readyrepo wrote an AI-assisted work plan to ${resolve(out, "work-plan.md")}.\n`,
+    );
+    return 0;
+  } catch (error) {
+    io.stderr(
+      `Provider request or work plan validation failed for ${options.provider}: ${safeErrorDetail(error)}. No files were written.\n`,
+    );
+    return 2;
+  }
 }
 
 async function writeGeneration(
@@ -824,6 +983,28 @@ export async function runCli(
     .requiredOption("--out <directory>", "scan output directory")
     .action(async (id: string, options: { out: string }) => {
       result = await runExplain(id, options.out, io, cwd);
+    });
+  program
+    .command("plan")
+    .argument("<target>", "repository path")
+    .addOption(
+      new Option("--provider <provider>", "LLM provider")
+        .choices(["openai", "anthropic", "xai"])
+        .makeOptionMandatory(),
+    )
+    .requiredOption("--model <id>", "provider model ID")
+    .option("--dry-run", "list files and estimate tokens without sending")
+    .option("--yes", "send without interactive confirmation")
+    .option("--out <directory>", "output directory")
+    .action(async (target: string, options: PlanOptions) => {
+      try {
+        result = await runPlan(target, options, io, cwd, dependencies);
+      } catch (error) {
+        io.stderr(
+          `${error instanceof Error ? error.message : "Work plan generation failed."}\n`,
+        );
+        result = error instanceof RepositoryReadError ? 3 : 2;
+      }
     });
   program
     .command("agents")

@@ -15,7 +15,7 @@ describe("Phase 1 severity mapping", () => {
       evidence: "fixture evidence",
     }));
     const mapped = classifyChecks(checks);
-    expect(mappingVersion).toBe("1");
+    expect(mappingVersion).toBe("2");
     expect(mapped).toHaveLength(26);
     const counters: Record<string, number> = {};
     for (const item of mapped) {
@@ -26,6 +26,13 @@ describe("Phase 1 severity mapping", () => {
       new Set(mapped.flatMap((item) => item.checks.map((check) => check.id)))
         .size,
     ).toBe(ALL_CHECKS.length);
+  });
+
+  it("keeps adding test execution to CI as a small but high-priority task", () => {
+    expect(severityForCheckId("CI-02")).toEqual({
+      severity: "High",
+      days: { low: 0.5, high: 2 },
+    });
   });
 
   it("raises lint and type-check failures when both tests and CI test runs fail", () => {
@@ -48,7 +55,7 @@ describe("Phase 1 severity mapping", () => {
       ["SNS-01", "High", { low: 2, high: 5 }],
       ["SNS-02", "High", { low: 2, high: 5 }],
       ["SNS-03", "High", { low: 2, high: 5 }],
-      ["CI-02", "High", { low: 2, high: 5 }],
+      ["CI-02", "High", { low: 0.5, high: 2 }],
     ]);
   });
 

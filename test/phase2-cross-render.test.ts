@@ -109,5 +109,52 @@ describe("cross-repo renderers", () => {
     expect(output).toContain("Three decisions");
     expect(output).toContain("(api/summary.md)");
     expect(output).toContain("Targets not scanned");
+    expect(output).toContain("## Suggested work order");
+    expect(output).not.toContain("30/60/90");
+  });
+
+  it("groups CI work within each repository and keeps quick wins visible", () => {
+    const api = doc("api");
+    const web = doc("web");
+    const makeCiFinding = (id: string, check: string) => ({
+      id,
+      area: "ai-readiness" as const,
+      title: id,
+      observation: `Observation ${id}`,
+      severity: "Medium" as const,
+      status: "lead" as const,
+      evidence: [{ kind: "file" as const, path: "README.md", line: 1 }],
+      reproduce: "cat README.md",
+      days: { low: 0.5, high: 2 },
+      source: { scanner: "harness-score", check },
+      remediation: "Add CI",
+      contested: null,
+    });
+    api.findings.push(makeCiFinding("API-CI-01", "CI-01"));
+    api.findings.push(makeCiFinding("API-CI-02", "CI-02"));
+    web.findings.push(makeCiFinding("WEB-CI-01", "CI-01"));
+    web.findings.push({
+      ...makeCiFinding("WEB-QUICK", "CTX-01"),
+      days: { low: 0, high: 0.5 },
+    });
+
+    const apiIndexEntry = index.repos[0];
+    if (!apiIndexEntry) throw new Error("fixture api repo is missing");
+    const output = renderCombinedSummary(
+      {
+        ...index,
+        repos: index.repos.concat({ ...apiIndexEntry, name: "web" }),
+      },
+      [
+        { name: "api", document: api },
+        { name: "web", document: web },
+      ],
+      [],
+    );
+    expect(output.match(/Set up CI pipeline checks/g)).toHaveLength(2);
+    expect(output).toContain("API-CI-01");
+    expect(output).toContain("API-CI-02");
+    expect(output).toContain("WEB-CI-01");
+    expect(output.split("## Quick wins")[1]).toContain("WEB-QUICK");
   });
 });

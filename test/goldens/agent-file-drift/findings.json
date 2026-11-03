@@ -3,7 +3,7 @@
   "tool": {
     "name": "readyrepo",
     "version": "0.1.0",
-    "mappingVersion": "1"
+    "mappingVersion": "2"
   },
   "scanners": [
     {
@@ -328,8 +328,8 @@
       ],
       "reproduce": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:\\.github/workflows/|\\.circleci/|\\.buildkite/))$'",
       "days": {
-        "low": 2,
-        "high": 5
+        "low": 0.5,
+        "high": 2
       },
       "source": {
         "scanner": "harness-score",
