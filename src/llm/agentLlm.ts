@@ -1,15 +1,14 @@
 import type { Finding } from "../findings/schema.js";
 import { generateStructured, type LlmProvider } from "./provider.js";
 import type { SendableFile } from "./redact.js";
-import { agentAdditionSchema } from "./schemas.js";
+import { providerAgentAdditionSchema } from "./schemas.js";
 
-export async function generateAgentAdditions(
-  provider: LlmProvider,
+export function buildAgentAdditionsPrompt(
   files: SendableFile[],
   deterministic: Map<string, string>,
   findings: Finding[],
 ) {
-  const prompt = [
+  return [
     "Return only the requested structured object. Suggest only concrete repository conventions, boundaries, Claude-specific notes, or scoped Cursor rules supported by cited files.",
     "Each claim must cite one or more exact repository-relative paths and, when possible, line numbers. Do not invent commands, paths, secrets, or facts.",
     "The deterministic Commands, Boundaries, and Before you finish sections are authoritative. Do not propose replacements for commands.",
@@ -18,5 +17,17 @@ export async function generateAgentAdditions(
     `Deterministic files: ${JSON.stringify([...deterministic])}`,
     `Repository files: ${JSON.stringify(files)}`,
   ].join("\n\n");
-  return generateStructured(provider, agentAdditionSchema, prompt);
+}
+
+export async function generateAgentAdditions(
+  provider: LlmProvider,
+  files: SendableFile[],
+  deterministic: Map<string, string>,
+  findings: Finding[],
+) {
+  return generateStructured(
+    provider,
+    providerAgentAdditionSchema,
+    buildAgentAdditionsPrompt(files, deterministic, findings),
+  );
 }

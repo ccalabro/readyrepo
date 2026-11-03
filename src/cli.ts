@@ -21,9 +21,16 @@ import {
   type IndexDocument,
   indexSchema,
 } from "./findings/schema.js";
-import { generateAgentAdditions } from "./llm/agentLlm.js";
+import {
+  buildAgentAdditionsPrompt,
+  generateAgentAdditions,
+} from "./llm/agentLlm.js";
 import { generateAgentFiles } from "./llm/agents.js";
-import { generateOnboardingContent } from "./llm/docs.js";
+import { maxGenerationPromptChars, selectContextFiles } from "./llm/context.js";
+import {
+  buildOnboardingPrompt,
+  generateOnboardingContent,
+} from "./llm/docs.js";
 import {
   buildWorkPlanPrompt,
   generateWorkPlan,
@@ -38,7 +45,11 @@ import {
   type ProviderName,
 } from "./llm/provider.js";
 import { redactModelOutput, selectSendableFiles } from "./llm/redact.js";
-import { agentAdditionSchema, onboardingSchema } from "./llm/schemas.js";
+import {
+  agentAdditionSchema,
+  omitMissingCitationLines,
+  onboardingSchema,
+} from "./llm/schemas.js";
 import { verifyCitations } from "./llm/verifier.js";
 import { buildFindingsDocument } from "./normalize/normalize.js";
 import { mappingVersion } from "./normalize/severity.js";
@@ -676,17 +687,33 @@ async function runLlmGeneration(
     config.sendAllowlist,
     credentialFindingPaths(scanned.document.findings, files),
   );
-  const estimateInput = JSON.stringify({
-    files: selected.files,
-    findings: scanned.document.findings.map(({ id, title, severity }) => ({
-      id,
-      title,
-      severity,
-    })),
-  });
-  const tokenEstimate = Math.ceil(estimateInput.length / 4);
-  io.stdout(`Files included in provider input (${selected.files.length}):\n`);
-  for (const file of selected.files) io.stdout(`- ${file.path}\n`);
+  const date = new Date().toISOString().slice(0, 10);
+  const baseAgents = await generateAgentFiles(context, { version, date });
+  const includeDecisions = Boolean((options as DocsOptions).decisions);
+  const buildPrompt = (inputFiles: typeof selected.files) =>
+    kind === "agents"
+      ? buildAgentAdditionsPrompt(
+          inputFiles,
+          baseAgents,
+          scanned.document.findings,
+        )
+      : buildOnboardingPrompt(
+          inputFiles,
+          scanned.document.findings,
+          includeDecisions,
+        );
+  const inputFiles = selectContextFiles(
+    selected.files,
+    scanned.document.findings,
+    buildPrompt,
+  );
+  const prompt = buildPrompt(inputFiles);
+  const tokenEstimate = Math.ceil(prompt.length / 4);
+  io.stdout(`Files included in provider input (${inputFiles.length}):\n`);
+  for (const file of inputFiles) io.stdout(`- ${file.path}\n`);
+  io.stdout(
+    `Prompt size: ${prompt.length.toLocaleString()} / ${maxGenerationPromptChars.toLocaleString()} characters\n`,
+  );
   io.stdout(`Estimated input tokens: about ${tokenEstimate}\n`);
   if (options.dryRun) return 0;
 
@@ -700,7 +727,7 @@ async function runLlmGeneration(
     }
     if (
       !(await io.confirm(
-        `Send ${selected.files.length} files (about ${tokenEstimate} tokens) to ${options.provider}? [y/N] `,
+        `Send ${inputFiles.length} files (about ${tokenEstimate} tokens) to ${options.provider}? [y/N] `,
       ))
     ) {
       io.stdout("Cancelled; no files were sent.\n");
@@ -708,8 +735,6 @@ async function runLlmGeneration(
     }
   }
 
-  const date = new Date().toISOString().slice(0, 10);
-  const baseAgents = await generateAgentFiles(context, { version, date });
   let generated: Map<string, string>;
   let tokens = { inputTokens: tokenEstimate, outputTokens: 0 };
   let dropped: Awaited<ReturnType<typeof verifyCitations>>["dropped"] = [];
@@ -717,12 +742,12 @@ async function runLlmGeneration(
     if (kind === "agents") {
       const result = await generateAgentAdditions(
         provider,
-        selected.files,
+        inputFiles,
         baseAgents,
         scanned.document.findings,
       );
       const verified = await verifyCitations(
-        redactModelOutput(result.output),
+        omitMissingCitationLines(redactModelOutput(result.output)),
         context,
         scanned.document.findings.map(({ id }) => id),
       );
@@ -746,14 +771,15 @@ async function runLlmGeneration(
     } else {
       const result = await generateOnboardingContent(
         provider,
-        selected.files,
+        inputFiles,
         scanned.document.findings,
         Boolean((options as DocsOptions).decisions),
       );
       const safeOutput = redactModelOutput(result.output);
       if (!(options as DocsOptions).decisions) safeOutput.decisions = [];
+      const normalizedOutput = omitMissingCitationLines(safeOutput);
       const verified = await verifyCitations(
-        safeOutput,
+        normalizedOutput,
         context,
         scanned.document.findings.map(({ id }) => id),
       );
@@ -785,7 +811,7 @@ async function runLlmGeneration(
           model: options.model,
           inputTokens: result.usage.inputTokens ?? tokenEstimate,
           outputTokens: result.usage.outputTokens ?? 0,
-          files: selected.files.map(({ path }) => path),
+          files: inputFiles.map(({ path }) => path),
           dropped,
         },
       );
@@ -794,9 +820,9 @@ async function runLlmGeneration(
         outputTokens: result.usage.outputTokens ?? 0,
       };
     }
-  } catch {
+  } catch (error) {
     io.stderr(
-      `Provider request or structured output failed for ${options.provider}; no generated files were written.\n`,
+      `Provider request or structured output failed for ${options.provider}: ${safeErrorDetail(error)}. No generated files were written.\n`,
     );
     return 2;
   }
@@ -807,7 +833,7 @@ async function runLlmGeneration(
     provider: options.provider,
     model: options.model,
     ...tokens,
-    files: selected.files.map(({ path }) => path),
+    files: inputFiles.map(({ path }) => path),
     dropped,
   });
   generated.delete("GENERATED.md");
@@ -957,6 +983,7 @@ export async function runCli(
   program.configureOutput({ writeOut: io.stdout, writeErr: io.stderr });
   program
     .command("scan")
+    .description("Scan repositories and write evidence-based readiness reports")
     .argument("[paths...]", "repository paths")
     .option("--raw", "print the raw harness-score JSON")
     .option("--targets <file>", "YAML or JSON target list")
@@ -966,6 +993,10 @@ export async function runCli(
       "--fail-on <severity>",
       "exit 1 when the selected severity is present",
       "",
+    )
+    .addHelpText(
+      "after",
+      "\nExamples:\n  readyrepo scan ./service --format json,md,verification\n  readyrepo scan --targets targets.yaml --out ./readyrepo-out\n",
     )
     .action(async (paths: string[], options: ScanOptions) => {
       try {
@@ -979,13 +1010,19 @@ export async function runCli(
     });
   program
     .command("explain")
+    .description("Show a finding and its evidence from a scan report")
     .argument("<id>", "finding ID")
     .requiredOption("--out <directory>", "scan output directory")
+    .addHelpText(
+      "after",
+      "\nExample:\n  readyrepo explain AIR-H1 --out ./readyrepo-out/service\n",
+    )
     .action(async (id: string, options: { out: string }) => {
       result = await runExplain(id, options.out, io, cwd);
     });
   program
     .command("plan")
+    .description("Generate an optional AI-assisted 30/60/90 work plan")
     .argument("<target>", "repository path")
     .addOption(
       new Option("--provider <provider>", "LLM provider")
@@ -996,6 +1033,10 @@ export async function runCli(
     .option("--dry-run", "list files and estimate tokens without sending")
     .option("--yes", "send without interactive confirmation")
     .option("--out <directory>", "output directory")
+    .addHelpText(
+      "after",
+      "\nExample:\n  readyrepo plan ./service --provider openai --model <model-id> --dry-run\n",
+    )
     .action(async (target: string, options: PlanOptions) => {
       try {
         result = await runPlan(target, options, io, cwd, dependencies);
@@ -1008,6 +1049,7 @@ export async function runCli(
     });
   program
     .command("agents")
+    .description("Create deterministic or provider-assisted agent files")
     .argument("<target>", "repository path")
     .option(
       "--no-llm",
@@ -1021,11 +1063,18 @@ export async function runCli(
       ]),
     )
     .option("--model <id>", "provider model ID")
-    .option("--dry-run", "list files and estimate tokens without sending")
+    .option(
+      "--dry-run",
+      "show selected files and bounded prompt size without sending",
+    )
     .option("--yes", "send without interactive confirmation")
     .option("--out <directory>", "output directory")
     .option("--write", "copy generated files into the target")
     .option("--force", "overwrite existing target files (requires --write)")
+    .addHelpText(
+      "after",
+      "\nExample:\n  readyrepo agents ./service --no-llm --out ./readyrepo-out/service\n",
+    )
     .action(async (target: string, options: AgentOptions) => {
       try {
         result = await runAgents(target, options, io, cwd, dependencies);
@@ -1038,6 +1087,7 @@ export async function runCli(
     });
   program
     .command("docs")
+    .description("Generate citation-checked onboarding documentation")
     .argument("<target>", "repository path")
     .addOption(
       new Option("--provider <provider>", "LLM provider").choices([
@@ -1047,12 +1097,19 @@ export async function runCli(
       ]),
     )
     .option("--model <id>", "provider model ID")
-    .option("--dry-run", "list files and estimate tokens without sending")
+    .option(
+      "--dry-run",
+      "show selected files and bounded prompt size without sending",
+    )
     .option("--yes", "send without interactive confirmation")
     .option("--decisions", "include inferred decision records")
     .option("--out <directory>", "output directory")
     .option("--write", "copy generated files into the target")
     .option("--force", "overwrite existing target files (requires --write)")
+    .addHelpText(
+      "after",
+      "\nExample:\n  readyrepo docs ./service --provider openai --model <model-id> --dry-run\n",
+    )
     .action(async (target: string, options: DocsOptions) => {
       try {
         result = await runLlmGeneration(
