@@ -3,3 +3,4 @@ dist/
 .env*
 readyrepo-out/
 coverage/
+.worktrees/
