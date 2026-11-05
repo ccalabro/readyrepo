@@ -79,6 +79,7 @@ export function selectContextFiles(
   files: SendableFile[],
   findings: Finding[],
   buildPrompt: (files: SendableFile[]) => string,
+  promptLimit = maxGenerationPromptChars,
 ): SendableFile[] {
   const citedPaths = findingPaths(findings);
   const candidates = files
@@ -87,9 +88,9 @@ export function selectContextFiles(
     .sort((a, b) => b.score - a.score || a.file.path.localeCompare(b.file.path))
     .slice(0, maxGenerationFiles);
 
-  if (buildPrompt([]).length > maxGenerationPromptChars)
+  if (buildPrompt([]).length > promptLimit)
     throw new Error(
-      "The repository findings and generation instructions exceed the 32,000-character provider input limit. Reduce the findings or request fewer generated details.",
+      `The repository findings and generation instructions exceed the ${promptLimit.toLocaleString()}-character input limit. Reduce the findings or request fewer generated details.`,
     );
 
   const selected: SendableFile[] = [];
@@ -108,9 +109,7 @@ export function selectContextFiles(
           ? `${file.content.slice(0, length)}${truncationNote}`
           : file.content;
       const candidate = { path: file.path, content };
-      if (
-        buildPrompt([...selected, candidate]).length <= maxGenerationPromptChars
-      ) {
+      if (buildPrompt([...selected, candidate]).length <= promptLimit) {
         best = candidate;
         low = length + 1;
       } else {

@@ -23,6 +23,7 @@ readyrepo explain AIR-H1 --out /tmp/readyrepo-report
 
 # 3. Preview the optional AI-assisted plan. This makes no provider call.
 readyrepo plan /path/to/repository \
+  --via api \
   --provider openai \
   --model <model-id> \
   --dry-run \
@@ -30,12 +31,13 @@ readyrepo plan /path/to/repository \
 
 # 4. Repeat without --dry-run to generate work-plan.md.
 readyrepo plan /path/to/repository \
+  --via api \
   --provider openai \
   --model <model-id> \
   --out /tmp/readyrepo-report
 ```
 
-The `plan` command scans the target again. It writes `work-plan.md` and `WORK_PLAN_GENERATED.md` under the output directory; it does not modify the target repository. In an interactive terminal it asks before sending. Use `--yes` to confirm explicitly in scripts. Review the dry-run file list, findings and token estimate before a live run.
+The `plan` command scans the target again. Both modes write under `<out>/<repository>/work-plan/`: `--via api` writes `work-plan.md` and `WORK_PLAN_GENERATED.md`; `--via agent` writes `AGENT_PROMPT.md` for a coding agent. Neither mode modifies the target repository. In an interactive API run it asks before sending. Use `--yes` to confirm explicitly in scripts. Review the dry-run file list, findings and token estimate before a live run.
 
 ## Commands
 
@@ -68,19 +70,20 @@ Print one finding's observation, evidence, reproduction command and remediation 
 readyrepo explain AIR-H1 --out /tmp/service-report
 ```
 
-### `plan <target> --provider <provider> --model <id>`
+### `plan <target> --via <api|agent>`
 
 Generate a repository-specific 30/60/90-day work plan from current findings and selected repository files. This is optional; `scan` remains local and deterministic.
 
 | Option                  | Description                                                                                                  |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `--provider <provider>` | Required. One of `openai`, `anthropic`, `xai`.                                                               |
-| `--model <id>`          | Required. Explicit provider model ID; readyrepo does not select one automatically.                           |
+| `--via <mode>`          | Required. `api` generates the plan through a provider; `agent` writes `work-plan/AGENT_PROMPT.md`.           |
+| `--provider <provider>` | Required for `api`. One of `openai`, `anthropic`, `xai`.                                                     |
+| `--model <id>`          | Required for `api`. Explicit provider model ID; readyrepo does not select one automatically.                 |
 | `--dry-run`             | List the selected files and findings and estimate input tokens. No provider call or plan files are produced. |
 | `--yes`                 | Skip the interactive send confirmation. Use only when explicitly authorizing the send.                       |
-| `--out <directory>`     | Write `work-plan.md` and `WORK_PLAN_GENERATED.md` here.                                                      |
+| `--out <directory>`     | Output root. Plan files go under `<directory>/<repository>/work-plan/`.                                      |
 
-The matching API key must be set in the environment: `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or `XAI_API_KEY`. The provider receives selected redacted files and current findings. readyrepo bounds the prompt, verifies cited paths and lines, and rejects unknown finding IDs.
+For `api`, the matching key must be set in the environment: `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or `XAI_API_KEY`. The provider receives selected redacted files and current findings. readyrepo bounds the prompt, verifies cited paths and lines, and rejects unknown finding IDs. `agent` writes the selected context into a prompt file without calling a provider.
 
 ### `agents <target>`
 
@@ -88,21 +91,23 @@ Create `AGENTS.md` and `CLAUDE.md` drafts. By default this command uses a provid
 
 ```sh
 readyrepo agents ./service --no-llm --out /tmp/service-drafts
-readyrepo agents ./service --provider openai --model <model-id> --dry-run
+readyrepo agents ./service --via api --provider openai --model <model-id> --dry-run
+readyrepo agents ./service --via agent --out /tmp/service-prompt
 ```
 
 Provider options:
 
-| Option                  | Description                                                                                 |
-| ----------------------- | ------------------------------------------------------------------------------------------- |
-| `--no-llm`              | Generate deterministic drafts without a provider. Cannot be combined with provider options. |
-| `--provider <provider>` | `openai`, `anthropic`, or `xai`. Required for provider-assisted output.                     |
-| `--model <id>`          | Required provider model ID.                                                                 |
-| `--dry-run`             | Show prioritized input files, prompt size and approximate token count without sending.      |
-| `--yes`                 | Skip the interactive send confirmation.                                                     |
-| `--out <directory>`     | Output directory. Agent drafts are written under `agents/`.                                 |
-| `--write`               | Also copy generated files into the target repository and print diffs.                       |
-| `--force`               | Allow replacing existing target files. Requires `--write`.                                  |
+| Option                  | Description                                                                                          |
+| ----------------------- | ---------------------------------------------------------------------------------------------------- |
+| `--no-llm`              | Generate deterministic drafts without a provider. Cannot be combined with provider options.          |
+| `--via <mode>`          | Required unless using `--no-llm`. Choose `api` or `agent`.                                           |
+| `--provider <provider>` | `openai`, `anthropic`, or `xai`. Required for `--via api`.                                           |
+| `--model <id>`          | Required provider model ID for `--via api`.                                                          |
+| `--dry-run`             | Show prioritized input files, prompt size and approximate token count without sending.               |
+| `--yes`                 | Skip the interactive send confirmation.                                                              |
+| `--out <directory>`     | Output root. Drafts, prompts, and the generation record go under `<directory>/<repository>/agents/`. |
+| `--write`               | Also copy generated files into the target repository and print diffs.                                |
+| `--force`               | Allow replacing existing target files. Requires `--write`.                                           |
 
 ### `docs <target>`
 

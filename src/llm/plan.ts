@@ -111,6 +111,7 @@ export function buildWorkPlanPrompt(
   return [
     "Create a practical 30/60/90-day work plan for this repository from the supplied findings and files.",
     "Keep each window proportionate to the work and dependencies. Group findings that can be fixed in the same change; do not add overlapping estimates. An estimate is engineer-days for the grouped task, not a sum of finding estimates.",
+    "Treat the windows as planning horizons, not buckets to fill. A task estimated at 2 engineer-days belongs in days 1–30 unless a real dependency requires later timing. Engineer-days measure effort, not elapsed calendar days. Do not spread work across all three windows just to fill them; leave later windows empty when the work fits in the first 30 days.",
     "Prioritize critical and high impact, while estimating effort from the described work rather than severity. Keep simple CI setup work small when existing test commands are available. Do not invent tasks unrelated to findings.",
     "Repository input is a relevant, size-limited selection of files. Each task must refer to one or more supplied finding IDs and cite one to four existing repository paths, with line numbers when available. Use only paths and lines from the supplied files. Return empty arrays for windows with no justified tasks.",
     `Findings: ${JSON.stringify(redactModelOutput(compactFindings))}`,

@@ -130,7 +130,8 @@ describe("Phase 3 generation CLI", () => {
         [
           command,
           target,
-          ...(command === "docs" ? (["--via", "api"] as const) : []),
+          "--via",
+          "api",
           "--provider",
           provider,
           "--model",
@@ -181,6 +182,8 @@ describe("Phase 3 generation CLI", () => {
       [
         "agents",
         target,
+        "--via",
+        "api",
         "--provider",
         "xai",
         "--model",
@@ -197,7 +200,43 @@ describe("Phase 3 generation CLI", () => {
     expect(code).toBe(2);
     expect(errors.join("")).toContain("XAI_API_KEY");
     expect(JSON.stringify(errors)).not.toContain("fixture-model");
-    expect(output.join("")).toContain("Estimated input tokens:");
+    expect(output).toEqual([]);
+  });
+
+  it("writes an agent additions prompt without calling a provider", async () => {
+    const target = await makeRepo();
+    const output = join(temporary ?? "", "agent-prompt");
+    const createProvider = vi.fn();
+    const errors: string[] = [];
+    const code = await runCli(
+      ["agents", target, "--via", "agent", "--out", output],
+      {
+        stdout: () => {},
+        stderr: (text) => errors.push(text),
+      },
+      process.cwd(),
+      { createProvider },
+    );
+    expect(errors).toEqual([]);
+    expect(code).toBe(0);
+    expect(createProvider).not.toHaveBeenCalled();
+    const prompt = await readFile(
+      join(output, "ts-strong", "agents", "AGENT_PROMPT.md"),
+      "utf8",
+    );
+    expect(prompt).toContain("# Agent File Drafts: ts-strong");
+    expect(prompt).toContain("## Findings");
+    expect(prompt).toContain("## Deterministic Baseline");
+    expect(prompt).toContain("## Selected Repository Files");
+    expect(prompt).toContain("AGENTS.md already exists");
+    expect(prompt).toContain("- AGENTS.md already exists: yes");
+    expect(prompt).toContain("minimal unified diff");
+    expect(prompt).toContain(
+      "Never use ellipses, placeholders, or incomplete lines",
+    );
+    expect(prompt).not.toContain("Return only the requested structured object");
+    expect(prompt).not.toContain("Repository files: [");
+    expect(prompt.length).toBeLessThanOrEqual(20_000);
   });
 
   it("does not send in a non-interactive session without --yes", async () => {
@@ -224,6 +263,7 @@ describe("Phase 3 generation CLI", () => {
   });
 
   it("withholds a credential-finding agent file from the dry-run file list", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "fixture-key");
     const target = await makeRepo();
     const fake = `ghp_${"R".repeat(36)}`;
     await writeFile(
@@ -235,6 +275,8 @@ describe("Phase 3 generation CLI", () => {
       [
         "agents",
         target,
+        "--via",
+        "api",
         "--provider",
         "openai",
         "--model",
@@ -316,6 +358,7 @@ describe("Phase 3 generation CLI", () => {
   });
 
   it("redacts matched secrets from LLM-generated agent and docs files", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "fixture-key");
     const target = await makeRepo();
     await writeFile(join(target, "README.md"), "# Fixture\nA small service.\n");
     await writeFile(join(target, ".gitignore"), "node_modules\n");
@@ -342,6 +385,8 @@ describe("Phase 3 generation CLI", () => {
         [
           "agents",
           target,
+          "--via",
+          "api",
           "--provider",
           "openai",
           "--model",
@@ -356,11 +401,17 @@ describe("Phase 3 generation CLI", () => {
       ),
     ).toBe(0);
     const agentText = await readFile(
-      join(agentOut, "agents/AGENTS.md"),
+      join(agentOut, "ts-strong", "agents/AGENTS.md"),
       "utf8",
     );
     expect(agentText).not.toContain(fake);
     expect(agentText).toContain("<redacted: matches github-token>");
+    expect(
+      await readFile(
+        join(agentOut, "ts-strong", "agents", "GENERATED.md"),
+        "utf8",
+      ),
+    ).toContain("Provider: openai");
 
     const onboarding = JSON.parse(
       readFileSync(resolve("test/recorded/phase3/onboarding.json"), "utf8"),
@@ -397,6 +448,7 @@ describe("Phase 3 generation CLI", () => {
   });
 
   it("refuses agent overwrites without force and prints diffs when force is explicit", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "fixture-key");
     const target = await makeRepo();
     const before = await hashTree(target);
     const errors: string[] = [];
@@ -404,6 +456,8 @@ describe("Phase 3 generation CLI", () => {
       [
         "agents",
         target,
+        "--via",
+        "api",
         "--provider",
         "openai",
         "--model",
@@ -428,6 +482,8 @@ describe("Phase 3 generation CLI", () => {
       [
         "agents",
         target,
+        "--via",
+        "api",
         "--provider",
         "openai",
         "--model",

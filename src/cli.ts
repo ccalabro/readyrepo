@@ -64,6 +64,7 @@ import {
 import { verifyCitations } from "./llm/verifier.js";
 import { buildFindingsDocument } from "./normalize/normalize.js";
 import { mappingVersion } from "./normalize/severity.js";
+import { renderAgentAdditionsPrompt } from "./render/agentAdditionsPrompt.js";
 import { renderAgentPrompt } from "./render/agentPrompt.js";
 import { renderCombinedSummary } from "./render/combinedSummary.js";
 import { renderConsole } from "./render/console.js";
@@ -80,6 +81,7 @@ import {
   renderVerification,
 } from "./render/verification.js";
 import { renderWorkPlan } from "./render/workPlan.js";
+import { renderWorkPlanAgentPrompt } from "./render/workPlanAgentPrompt.js";
 import { redactText } from "./security/redaction.js";
 import {
   parseTargetsFile,
@@ -113,29 +115,28 @@ interface ScanOptions {
   failOn?: "critical" | "high";
 }
 
-interface AgentOptions {
-  llm?: boolean;
+interface DeliveryOptions {
   provider?: ProviderName;
   model?: string;
   dryRun?: boolean;
   yes?: boolean;
   out?: string;
+  via?: "api" | "agent";
+}
+
+interface AgentOptions extends DeliveryOptions {
+  llm?: boolean;
   write?: boolean;
   force?: boolean;
 }
 
-interface DocsOptions extends Omit<AgentOptions, "llm"> {
+interface DocsOptions extends DeliveryOptions {
   decisions?: boolean;
-  via?: "api" | "agent";
+  write?: boolean;
+  force?: boolean;
 }
 
-interface PlanOptions {
-  provider?: ProviderName;
-  model?: string;
-  dryRun?: boolean;
-  yes?: boolean;
-  out?: string;
-}
+interface PlanOptions extends DeliveryOptions {}
 
 interface ScannedTarget {
   target: TargetSpec;
@@ -488,8 +489,8 @@ async function runPlan(
   cwd: string,
   dependencies: CliDependencies,
 ): Promise<number> {
-  if (!options.provider) throw new Error("--provider is required.");
-  if (!options.model?.trim()) throw new Error("--model is required.");
+  const resolved = await resolveDeliveryRequest(options, io);
+  if (typeof resolved === "number") return resolved;
   const config = await readConfig(cwd);
   const target = resolve(cwd, targetPath);
   if (!(await stat(target)).isDirectory())
@@ -516,18 +517,45 @@ async function runPlan(
     throw new Error(
       "No eligible repository files were found for planning. Check the sendAllowlist configuration or add a README or project manifest.",
     );
-  const prompt = buildWorkPlanPrompt(planFiles, scanned.document.findings);
+  const prompt =
+    resolved.via === "agent"
+      ? renderWorkPlanAgentPrompt(
+          scanned.document.repo.name,
+          planFiles,
+          scanned.document.findings,
+        )
+      : buildWorkPlanPrompt(planFiles, scanned.document.findings);
   const tokenEstimate = Math.ceil(prompt.length / 4);
-  io.stdout(`Files included in provider input (${planFiles.length}):\n`);
+  io.stdout(
+    `Files included in ${resolved.via === "agent" ? "agent prompt" : "provider input"} (${planFiles.length}):\n`,
+  );
   for (const file of planFiles) io.stdout(`- ${file.path}\n`);
   io.stdout("Findings included:\n");
   for (const finding of scanned.document.findings)
     io.stdout(`- ${finding.id} (${finding.severity}): ${finding.title}\n`);
   io.stdout(`Estimated input tokens: about ${tokenEstimate}\n`);
-  if (options.dryRun) return 0;
-
-  const provider = dependencies.createProvider(options.provider, options.model);
-  if (!options.yes) {
+  const outputRoot = resolve(
+    cwd,
+    resolved.out ?? config.outputDir ?? "readyrepo-out",
+  );
+  const planOut = resolve(outputRoot, scanned.target.name, "work-plan");
+  if (resolved.via === "agent") {
+    const destination = resolve(planOut, "AGENT_PROMPT.md");
+    if (resolved.dryRun) {
+      io.stdout(`Prompt destination: ${destination}\n`);
+      return 0;
+    }
+    await mkdir(resolve(destination, ".."), { recursive: true });
+    await writeFile(destination, `${prompt}\n`);
+    io.stdout("readyrepo plan wrote an agent prompt under work-plan/.\n");
+    return 0;
+  }
+  if (resolved.dryRun) return 0;
+  const providerName = resolved.provider;
+  const model = resolved.model;
+  if (!providerName || !model) throw new Error("API delivery is incomplete.");
+  const provider = dependencies.createProvider(providerName, model);
+  if (!resolved.yes) {
     if (!io.confirm) {
       io.stderr(
         "This session is non-interactive; rerun with --yes to send these files.\n",
@@ -536,7 +564,7 @@ async function runPlan(
     }
     if (
       !(await io.confirm(
-        `Send ${planFiles.length} files and ${scanned.document.findings.length} findings (about ${tokenEstimate} tokens) to ${options.provider}? [y/N] `,
+        `Send ${planFiles.length} files and ${scanned.document.findings.length} findings (about ${tokenEstimate} tokens) to ${providerName}? [y/N] `,
       ))
     ) {
       io.stdout("Cancelled; no files were sent.\n");
@@ -575,25 +603,21 @@ async function runPlan(
       );
       return 2;
     }
-    const out = resolve(
-      cwd,
-      options.out ?? config.outputDir ?? `readyrepo-out/${scanned.target.name}`,
-    );
-    await mkdir(out, { recursive: true });
+    await mkdir(planOut, { recursive: true });
     const plan = renderWorkPlan(parsed.data, {
       repo: scanned.document.repo.name,
       commit: scanned.document.repo.commit,
-      provider: options.provider,
-      model: options.model,
+      provider: providerName,
+      model,
     });
-    await writeFile(resolve(out, "work-plan.md"), `${plan}\n`);
+    await writeFile(resolve(planOut, "work-plan.md"), `${plan}\n`);
     await writeFile(
-      resolve(out, "WORK_PLAN_GENERATED.md"),
+      resolve(planOut, "WORK_PLAN_GENERATED.md"),
       `${[
         "# Work plan generation record",
         "",
-        `- Provider: ${options.provider}`,
-        `- Model: ${options.model}`,
+        `- Provider: ${providerName}`,
+        `- Model: ${model}`,
         `- Commit: ${scanned.document.repo.commit}`,
         `- Input tokens: ${result.usage.inputTokens ?? tokenEstimate}`,
         `- Output tokens: ${result.usage.outputTokens ?? 0}`,
@@ -605,12 +629,12 @@ async function runPlan(
       ].join("\n")}\n`,
     );
     io.stdout(
-      `readyrepo wrote an AI-assisted work plan to ${resolve(out, "work-plan.md")}.\n`,
+      `readyrepo wrote an AI-assisted work plan to ${resolve(planOut, "work-plan.md")}\n`,
     );
     return 0;
   } catch (error) {
     io.stderr(
-      `Provider request or work plan validation failed for ${options.provider}: ${safeErrorDetail(error)}. No files were written.\n`,
+      `Provider request or work plan validation failed for ${providerName}: ${safeErrorDetail(error)}. No files were written.\n`,
     );
     return 2;
   }
@@ -624,6 +648,7 @@ async function writeGeneration(
   manifest: string,
   options: AgentOptions | DocsOptions,
   io: CliIO,
+  manifestOut = out,
 ): Promise<number> {
   const destination = resolve(out, folder);
   const existing = new Map<string, string | null>();
@@ -664,7 +689,7 @@ async function writeGeneration(
       await writeFile(targetPath, content);
     }
   }
-  await writeFile(resolve(out, "GENERATED.md"), manifest);
+  await writeFile(resolve(manifestOut, "GENERATED.md"), manifest);
   if (folder === "docs/onboarding") {
     await rm(resolve(destination, "FIRST_WEEK.md"), { force: true });
   }
@@ -703,14 +728,14 @@ function selectionFromPack(
   return { files, categories, truncatedPaths };
 }
 
-async function resolveDocsRequest(
-  options: DocsOptions,
+async function resolveDeliveryRequest(
+  options: DeliveryOptions,
   io: CliIO,
-): Promise<DocsOptions | number> {
+): Promise<DeliveryOptions | number> {
   let via = options.via;
   if (!via) {
     const answer = (
-      await asked(io, "Deliver docs via api or agent? ")
+      await asked(io, "Deliver via api or agent? ")
     )?.toLowerCase();
     if (answer === "api" || answer === "agent") via = answer;
   }
@@ -794,6 +819,63 @@ async function runAgentPrompt(
   return 0;
 }
 
+async function runAgentAdditionsPrompt(
+  targetPath: string,
+  options: DeliveryOptions,
+  io: CliIO,
+  cwd: string,
+): Promise<number> {
+  const config = await readConfig(cwd);
+  const target = resolve(cwd, targetPath);
+  if (!(await stat(target)).isDirectory())
+    throw new Error("The target must be a directory.");
+  const context = createRepoContext(target);
+  const scanned = await scanTarget(
+    { name: target.split(/[\\/]/).at(-1) ?? "repository", path: target },
+    config,
+  );
+  const files = await context.listFiles();
+  const selected = await selectSendableFiles(
+    context,
+    config.sendAllowlist,
+    credentialFindingPaths(scanned.document.findings, files),
+  );
+  const date = new Date().toISOString().slice(0, 10);
+  const baseAgents = await generateAgentFiles(context, { version, date });
+  const buildPrompt = (inputFiles: typeof selected.files) =>
+    renderAgentAdditionsPrompt(
+      scanned.document.repo.name,
+      scanned.document.findings,
+      baseAgents,
+      inputFiles,
+      files,
+    );
+  const inputFiles = selectContextFiles(
+    selected.files,
+    scanned.document.findings,
+    buildPrompt,
+    20_000,
+  );
+  const prompt = buildPrompt(inputFiles);
+  const outputRoot = resolve(
+    cwd,
+    options.out ?? config.outputDir ?? "readyrepo-out",
+  );
+  const out = resolve(outputRoot, target.split(/[\\/]/).at(-1) ?? "repository");
+  const destination = resolve(out, "agents/AGENT_PROMPT.md");
+  io.stdout(`Files included in agent prompt (${inputFiles.length}):\n`);
+  for (const file of inputFiles) io.stdout(`- ${file.path}\n`);
+  io.stdout(`Prompt size: ${prompt.length.toLocaleString()} characters\n`);
+  if (options.dryRun) {
+    io.stdout(`Prompt destination: ${destination}\n`);
+    return 0;
+  }
+  await mkdir(resolve(destination, ".."), { recursive: true });
+  await writeFile(destination, prompt);
+  io.stdout("readyrepo agents wrote an agent prompt under agents/.\n");
+  return 0;
+}
+
 async function runDocs(
   targetPath: string,
   options: DocsOptions,
@@ -803,7 +885,7 @@ async function runDocs(
 ): Promise<number> {
   if (options.force && !options.write)
     throw new Error("--force requires --write.");
-  const resolved = await resolveDocsRequest(options, io);
+  const resolved = await resolveDeliveryRequest(options, io);
   if (typeof resolved === "number") return resolved;
   if (resolved.via === "agent")
     return runAgentPrompt(targetPath, resolved, io, cwd);
@@ -1029,12 +1111,14 @@ async function runLlmGeneration(
     dropped,
   });
   generated.delete("GENERATED.md");
-  const out = resolve(
+  const outputRoot = resolve(
     cwd,
-    options.out ??
-      config.outputDir ??
-      `readyrepo-out/${target.split(/[\\/]/).at(-1)}`,
+    options.out ?? config.outputDir ?? "readyrepo-out",
   );
+  const out =
+    kind === "agents"
+      ? resolve(outputRoot, target.split(/[\\/]/).at(-1) ?? "repository")
+      : outputRoot;
   const written = await writeGeneration(
     target,
     out,
@@ -1043,6 +1127,7 @@ async function runLlmGeneration(
     manifest,
     options,
     io,
+    kind === "agents" ? resolve(out, "agents") : undefined,
   );
   if (written !== 0) return written;
   io.stdout(
@@ -1058,16 +1143,27 @@ async function runAgents(
   cwd: string,
   dependencies: CliDependencies,
 ): Promise<number> {
-  if (options.llm !== false)
+  if (options.llm !== false) {
+    const resolved = await resolveDeliveryRequest(options, io);
+    if (typeof resolved === "number") return resolved;
+    if (resolved.via === "agent")
+      return runAgentAdditionsPrompt(targetPath, resolved, io, cwd);
     return runLlmGeneration(
       "agents",
       targetPath,
-      options,
+      { ...options, ...resolved },
       io,
       cwd,
       dependencies,
     );
-  if (options.provider || options.model || options.dryRun || options.yes)
+  }
+  if (
+    options.provider ||
+    options.model ||
+    options.dryRun ||
+    options.yes ||
+    options.via
+  )
     throw new Error("Provider options cannot be combined with --no-llm.");
   if (options.force && !options.write)
     throw new Error("--force requires --write.");
@@ -1079,13 +1175,15 @@ async function runAgents(
     version,
     date: new Date().toISOString().slice(0, 10),
   });
-  const out = resolve(
+  const outputRoot = resolve(
     cwd,
-    options.out ??
-      config.outputDir ??
-      `readyrepo-out/${target.split(/[\\/]/).at(-1)}`,
+    options.out ?? config.outputDir ?? "readyrepo-out",
   );
-  const agentOut = resolve(out, "agents");
+  const repositoryOut = resolve(
+    outputRoot,
+    target.split(/[\\/]/).at(-1) ?? "repository",
+  );
+  const agentOut = resolve(repositoryOut, "agents");
   await mkdir(agentOut, { recursive: true });
   for (const [path, content] of generated)
     await writeFile(resolve(agentOut, path), content);
@@ -1217,17 +1315,25 @@ export async function runCli(
     .description("Generate an optional AI-assisted 30/60/90 work plan")
     .argument("<target>", "repository path")
     .addOption(
-      new Option("--provider <provider>", "LLM provider")
-        .choices(["openai", "anthropic", "xai"])
-        .makeOptionMandatory(),
+      new Option(
+        "--via <mode>",
+        "deliver via provider API or coding-agent prompt",
+      ).choices(["api", "agent"]),
     )
-    .requiredOption("--model <id>", "provider model ID")
+    .addOption(
+      new Option("--provider <provider>", "LLM provider").choices([
+        "openai",
+        "anthropic",
+        "xai",
+      ]),
+    )
+    .option("--model <id>", "provider model ID")
     .option("--dry-run", "list files and estimate tokens without sending")
     .option("--yes", "send without interactive confirmation")
     .option("--out <directory>", "output directory")
     .addHelpText(
       "after",
-      "\nExample:\n  readyrepo plan ./service --provider openai --model <model-id> --dry-run\n",
+      "\nExamples:\n  readyrepo plan ./service --via api --provider openai --model <model-id> --dry-run\n  readyrepo plan ./service --via agent\n",
     )
     .action(async (target: string, options: PlanOptions) => {
       try {
@@ -1254,6 +1360,12 @@ export async function runCli(
         "xai",
       ]),
     )
+    .addOption(
+      new Option(
+        "--via <mode>",
+        "deliver via provider API or coding-agent prompt",
+      ).choices(["api", "agent"]),
+    )
     .option("--model <id>", "provider model ID")
     .option(
       "--dry-run",
@@ -1265,7 +1377,7 @@ export async function runCli(
     .option("--force", "overwrite existing target files (requires --write)")
     .addHelpText(
       "after",
-      "\nExample:\n  readyrepo agents ./service --no-llm --out ./readyrepo-out/service\n",
+      "\nExamples:\n  readyrepo agents ./service --via api --provider openai --model <model-id> --out ./readyrepo-out\n  readyrepo agents ./service --via agent --out ./readyrepo-out\n  readyrepo agents ./service --no-llm --out ./readyrepo-out\n",
     )
     .action(async (target: string, options: AgentOptions) => {
       try {

@@ -164,6 +164,50 @@ describe("optional LLM work plan", () => {
     expect(source.properties.line).toMatchObject({ anyOf: expect.any(Array) });
   });
 
+  it("writes an agent prompt without requiring or calling a provider", async () => {
+    const target = await makeRepo();
+    const out = join(temporary ?? "", "agent-plan");
+    const createProvider = vi.fn();
+    const errors: string[] = [];
+    expect(
+      await runCli(
+        ["plan", target, "--via", "agent", "--out", out],
+        {
+          stdout: () => {},
+          stderr: (text) => errors.push(text),
+        },
+        process.cwd(),
+        { createProvider },
+      ),
+    ).toBe(0);
+    expect(createProvider).not.toHaveBeenCalled();
+    expect(errors).toEqual([]);
+    const prompt = await readFile(
+      join(out, "ts-strong", "work-plan", "AGENT_PROMPT.md"),
+      "utf8",
+    );
+    expect(prompt).toContain("# 30/60/90-Day Work Plan");
+    expect(prompt).toContain("## Findings");
+    expect(prompt).toContain("## Selected Repository Files");
+    expect(prompt).toContain(
+      "Do not create or modify files in the scanned repository",
+    );
+    expect(prompt).not.toMatch(/Findings: \[\{/);
+    expect(prompt).toContain(
+      "A task estimated at 2 engineer-days belongs in days 1–30 unless a real dependency requires later timing",
+    );
+  });
+
+  it("keeps small API-planned workloads in the earliest justified window", () => {
+    const prompt = buildWorkPlanPrompt([], []);
+    expect(prompt).toContain(
+      "A task estimated at 2 engineer-days belongs in days 1–30 unless a real dependency requires later timing",
+    );
+    expect(prompt).toContain(
+      "Do not spread work across all three windows just to fill them",
+    );
+  });
+
   it("converts a null citation line to an omitted line for local checking", () => {
     const providerPlan = workPlanSchema.parse({
       ...plan,
@@ -254,6 +298,7 @@ describe("optional LLM work plan", () => {
   });
 
   it("dry-runs the opt-in command without making a provider call or writing output", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "fixture-key");
     const target = await makeRepo();
     const out = join(temporary ?? "", "dry-run-out");
     const stdout: string[] = [];
@@ -262,6 +307,8 @@ describe("optional LLM work plan", () => {
       [
         "plan",
         target,
+        "--via",
+        "api",
         "--provider",
         "openai",
         "--model",
@@ -290,6 +337,8 @@ describe("optional LLM work plan", () => {
       [
         "plan",
         target,
+        "--via",
+        "api",
         "--provider",
         "openai",
         "--model",
@@ -305,6 +354,7 @@ describe("optional LLM work plan", () => {
   });
 
   it("reports a useful provider failure reason while redacting credentials", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "fixture-key");
     const target = await makeRepo();
     const secret = `ghp_${"A".repeat(36)}`;
     const errors: string[] = [];
@@ -312,6 +362,8 @@ describe("optional LLM work plan", () => {
       [
         "plan",
         target,
+        "--via",
+        "api",
         "--provider",
         "openai",
         "--model",
@@ -331,6 +383,7 @@ describe("optional LLM work plan", () => {
   });
 
   it("writes a cited AI plan only after explicit provider consent", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "fixture-key");
     const target = await makeRepo();
     const out = join(temporary ?? "", "plan-out");
     const response = {
@@ -346,6 +399,8 @@ describe("optional LLM work plan", () => {
       [
         "plan",
         target,
+        "--via",
+        "api",
         "--provider",
         "openai",
         "--model",
@@ -364,12 +419,13 @@ describe("optional LLM work plan", () => {
       dependencies,
     );
     expect(code).toBe(0);
-    const rendered = await readFile(join(out, "work-plan.md"), "utf8");
+    const planOut = join(out, "ts-strong", "work-plan");
+    const rendered = await readFile(join(planOut, "work-plan.md"), "utf8");
     expect(rendered).toContain("AIR-M1");
     expect(rendered).toContain("package.json:4");
     expect(await readFile(join(target, "AGENTS.md"), "utf8")).toBe(before);
     expect(
-      await readFile(join(out, "WORK_PLAN_GENERATED.md"), "utf8"),
+      await readFile(join(planOut, "WORK_PLAN_GENERATED.md"), "utf8"),
     ).toContain("Provider: openai");
   });
 });

@@ -43,13 +43,14 @@ The standard summary uses a deterministic, effort-aware work order. To generate 
 
 ```sh
 readyrepo plan /path/to/your/repository \
+  --via api \
   --provider openai \
   --model <model-id> \
   --dry-run \
   --out /tmp/readyrepo-report
 ```
 
-Review the listed files, findings and token estimate. readyrepo selects cited files, project manifests and CI configuration, and caps the prompt at 48,000 characters. Token estimates are approximate; the generation record shows actual provider usage. Then repeat the command without `--dry-run`; readyrepo asks before sending in an interactive terminal. Add `--yes` to confirm explicitly in scripts. The generated `work-plan.md` is saved under the output directory, with a `WORK_PLAN_GENERATED.md` record. This command scans the repository again and leaves it unchanged.
+Review the listed files, findings and token estimate. readyrepo selects cited files, project manifests and CI configuration, and caps the prompt at 48,000 characters. Token estimates are approximate; the generation record shows actual provider usage. Then repeat the command without `--dry-run`; readyrepo asks before sending in an interactive terminal. Add `--yes` to confirm explicitly in scripts. Use `--via agent` to write `work-plan/AGENT_PROMPT.md` for a coding agent instead. All work-plan outputs go under `<out>/<repository>/work-plan/`. This command scans the repository again and leaves it unchanged.
 
 For every command, option, output file and provider environment variable, see the [CLI reference](CLI.md). The installed CLI also provides `readyrepo --help` and `readyrepo <command> --help`.
 
@@ -81,11 +82,11 @@ Use `--targets targets.yaml` to scan a set of repositories. readyrepo writes per
 
 ## Starter agent files
 
-`readyrepo agents <target> --no-llm` creates short `AGENTS.md` and `CLAUDE.md` drafts from repository manifests and file names. By default, they are written under the output directory. `--write` copies them into the target; existing files require `--force` before replacement.
+`readyrepo agents <target> --no-llm` creates short `AGENTS.md` and `CLAUDE.md` drafts from repository manifests and file names. All agent outputs are written under `<out>/<repository>/agents/`. `--write` copies generated agent files into the target; existing files require `--force` before replacement.
 
 ## AI features and privacy
 
-`readyrepo agents <target> --no-llm` creates deterministic starter files locally. For provider-assisted agent files, use `readyrepo agents <target> --provider <openai|anthropic|xai> --model <model-id>`. `readyrepo docs <target> --via api --provider <provider> --model <model-id>` creates `ONBOARDING.md` and `ARCHITECTURE.md`; the Mermaid module map is in onboarding. Add `--decisions` for inferred decision records. `readyrepo docs <target> --via agent` writes a prompt asking a coding agent to draft the same two files in its own workspace. `readyrepo plan <target> --provider <provider> --model <model-id>` creates an AI-assisted 30/60/90 work plan. No provider model is selected automatically.
+`readyrepo agents <target> --no-llm` creates deterministic starter files locally. For provider-assisted agent files, use `readyrepo agents <target> --via api --provider <provider> --model <model-id>`. `readyrepo agents <target> --via agent` writes a prompt for a coding agent. `readyrepo docs <target> --via api --provider <provider> --model <model-id>` creates `ONBOARDING.md` and `ARCHITECTURE.md`; the Mermaid module map is in onboarding. Add `--decisions` for inferred decision records. `readyrepo docs <target> --via agent` writes a prompt asking a coding agent to draft the same two files in its own workspace. `readyrepo plan <target> --via api --provider <provider> --model <model-id>` creates an AI-assisted 30/60/90 work plan; `--via agent` writes a prompt for a coding agent. No provider model is selected automatically.
 
 Before sending, run the command with `--dry-run` to see the exact included file list and an approximate input-token count. Without `--yes`, an interactive run asks before sending. A non-interactive run needs `--yes`. All `.env*` files, credential files, ignored files, binaries, files with credential findings and non-allowlisted files are excluded before their contents are read. Service discovery can still use environment variable names found in eligible source, config, and documentation files. Selected text passes through the redactor, and generated paths, line numbers, finding IDs and commands are checked before rendering. Unsupported claims are dropped and listed in `GENERATED.md`.
 

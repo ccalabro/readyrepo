@@ -152,10 +152,8 @@ describe("Phase 1 CLI", () => {
     expect(
       await runCli(["agents", target, "--no-llm", "--out", output], io),
     ).toBe(0);
-    expect(await readdir(join(output, "agents"))).toEqual([
-      "AGENTS.md",
-      "CLAUDE.md",
-    ]);
+    const agentsOutput = join(output, "py-strong", "agents");
+    expect(await readdir(agentsOutput)).toEqual(["AGENTS.md", "CLAUDE.md"]);
     expect(await hashTree(target)).toBe(before);
     expect(
       await runCli(
@@ -440,7 +438,7 @@ describe("Phase 1 CLI", () => {
     }
     await inspect(output);
     await inspect(highOutput);
-    await inspect(join(agentOutput, "agents"));
+    await inspect(join(agentOutput, "py-strong", "agents"));
   });
 
   it("scans a generated 5,000-file repository in under ten seconds", async () => {
