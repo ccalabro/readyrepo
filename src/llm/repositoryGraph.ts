@@ -122,6 +122,7 @@ function isEnvironmentFilePath(path: string): boolean {
 }
 
 function isTestPath(path: string): boolean {
+  if (/^specs\/(?:.*\/)?spec\.md$/i.test(path)) return false;
   return (
     /^(?:test|tests|__tests__)\//i.test(path) ||
     /(?:^|[/.])(?:test|spec)\.[^.]+$/i.test(path)

@@ -10,6 +10,24 @@ function file(path: string, content: string): SendableFile {
 }
 
 describe("repository graph", () => {
+  it("classifies specs/**/spec.md as documentation and code specs as tests", () => {
+    const graph = buildRepositoryGraph([
+      file("specs/000-existing-system/spec.md", "# Existing system\n"),
+      file("specs/archive/old/spec.md", "# Archived\n"),
+      file("src/handler.spec.ts", "it('handles', () => {});\n"),
+    ]);
+
+    expect(graph.files.find((item) => item.path.endsWith("spec.md"))).toMatchObject({
+      category: "docs",
+    });
+    expect(graph.files.find((item) => item.path.includes("archive"))).toMatchObject({
+      category: "docs",
+    });
+    expect(graph.files.find((item) => item.path.endsWith(".spec.ts"))).toMatchObject({
+      category: "test",
+    });
+  });
+
   it("extracts Markdown headings and resolves relative documentation links", () => {
     const graph = buildRepositoryGraph([
       file(
