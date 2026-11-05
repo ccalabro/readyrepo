@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { renderAgentPrompt } from "../src/render/agentPrompt.js";
 import type { ReadingPack } from "../src/llm/readingPack.js";
+import { renderAgentPrompt } from "../src/render/agentPrompt.js";
 
 const pack: ReadingPack = {
   files: [

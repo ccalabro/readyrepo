@@ -1,8 +1,13 @@
 import type { Finding } from "../findings/schema.js";
+import { maxGenerationPromptChars } from "./context.js";
 import { generateStructured, type LlmProvider } from "./provider.js";
+import type { ReadingPack, ReadingRole } from "./readingPack.js";
 import type { SendableFile } from "./redact.js";
 import type { RepositoryGraph } from "./repositoryGraph.js";
 import { providerOnboardingSchema } from "./schemas.js";
+
+const truncationNote = "\n[truncated for provider context]";
+const shortenOrder: ReadingRole[] = ["spec", "runtime-entry", "root-guide"];
 
 function compactGraphSummary(
   files: SendableFile[],
@@ -67,6 +72,62 @@ export function buildOnboardingPrompt(
     `Repository map: ${compactGraphSummary(files, graph)}`,
     `Repository files: ${JSON.stringify(files)}`,
   ].join("\n\n");
+}
+
+export function fitReadingPack(
+  pack: ReadingPack,
+  findings: Finding[],
+  includeDecisions: boolean,
+  graph: RepositoryGraph,
+): { files: SendableFile[]; truncatedPaths: string[] } {
+  const files = pack.files.map((file) => ({ ...file }));
+  const promptLength = () =>
+    buildOnboardingPrompt(
+      files.map(({ path, content }) => ({ path, content })),
+      findings,
+      includeDecisions,
+      graph,
+    ).length;
+  const truncatedPaths: string[] = [];
+  for (const role of shortenOrder) {
+    if (promptLength() <= maxGenerationPromptChars) break;
+    const file = files.find((item) => item.role === role);
+    if (!file || file.content.length === 0) continue;
+    const original = file.content;
+    let low = 0;
+    let high = original.length;
+    let best: number | undefined;
+    while (low <= high) {
+      const length = Math.floor((low + high) / 2);
+      file.content =
+        length < original.length
+          ? `${original.slice(0, length)}${truncationNote}`
+          : original;
+      if (promptLength() <= maxGenerationPromptChars) {
+        best = length;
+        low = length + 1;
+      } else {
+        high = length - 1;
+      }
+    }
+    if (best === undefined) {
+      file.content = truncationNote;
+      truncatedPaths.push(file.path);
+    } else if (best < original.length) {
+      file.content = `${original.slice(0, best)}${truncationNote}`;
+      truncatedPaths.push(file.path);
+    } else {
+      file.content = original;
+    }
+  }
+  if (promptLength() > maxGenerationPromptChars)
+    throw new Error(
+      "The reading pack exceeds the 32,000-character provider input limit even after shortening the spec, runtime entry, and root guide.",
+    );
+  return {
+    files: files.map(({ path, content }) => ({ path, content })),
+    truncatedPaths,
+  };
 }
 
 export async function generateOnboardingContent(

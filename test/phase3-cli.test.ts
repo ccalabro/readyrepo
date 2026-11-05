@@ -112,6 +112,9 @@ describe("Phase 3 generation CLI", () => {
       const target = await makeRepo();
       const output = join(temporary ?? "", "out");
       const before = await hashTree(target);
+      vi.stubEnv("OPENAI_API_KEY", "fixture-key");
+      vi.stubEnv("ANTHROPIC_API_KEY", "fixture-key");
+      vi.stubEnv("XAI_API_KEY", "fixture-key");
       const fetchMock = vi.fn(() => {
         throw new Error("network request during dry-run");
       });
@@ -126,6 +129,7 @@ describe("Phase 3 generation CLI", () => {
         [
           command,
           target,
+          ...(command === "docs" ? (["--via", "api"] as const) : []),
           "--provider",
           provider,
           "--model",
@@ -140,31 +144,26 @@ describe("Phase 3 generation CLI", () => {
       expect(stdout.join("")).toContain("Estimated input tokens:");
       if (command === "docs") {
         expect(stdout.join("")).toContain("Prompt size:");
-        expect(stdout.join("")).toContain("Selected input categories:");
-        expect(stdout.join("")).toMatch(/\s+source: \d+/);
+        expect(stdout.join("")).toContain("root-guide: AGENTS.md (complete)");
+        expect(stdout.join("")).toContain(
+          "runtime-entry: src/index.ts (complete)",
+        );
+        expect(stdout.join("")).toContain("No primary spec was found.");
       }
-      const includedPaths = stdout
-        .join("")
-        .split("\n")
-        .filter((line) => line.startsWith("- "))
-        .map((line) => line.slice(2));
-      expect(includedPaths).toEqual(
-        command === "docs"
-          ? [
-              "AGENTS.md",
-              "package.json",
-              ".github/workflows/ci.yml",
-              "src/index.ts",
-              "test/greet.test.ts",
-            ]
-          : [
-              ".github/workflows/ci.yml",
-              "AGENTS.md",
-              "package.json",
-              "src/index.ts",
-              "test/greet.test.ts",
-            ],
-      );
+      if (command !== "docs") {
+        const includedPaths = stdout
+          .join("")
+          .split("\n")
+          .filter((line) => line.startsWith("- "))
+          .map((line) => line.slice(2));
+        expect(includedPaths).toEqual([
+          ".github/workflows/ci.yml",
+          "AGENTS.md",
+          "package.json",
+          "src/index.ts",
+          "test/greet.test.ts",
+        ]);
+      }
       expect(stderr).toEqual([]);
       expect(fetchMock).not.toHaveBeenCalled();
       expect(await hashTree(target)).toBe(before);
@@ -208,6 +207,8 @@ describe("Phase 3 generation CLI", () => {
       [
         "docs",
         target,
+        "--via",
+        "api",
         "--provider",
         "openai",
         "--model",
@@ -249,6 +250,7 @@ describe("Phase 3 generation CLI", () => {
   });
 
   it("renders verified onboarding docs from recorded structured output without writing to the target", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "fixture-key");
     const target = await makeRepo();
     await writeFile(join(target, "README.md"), "# Fixture\nA small service.\n");
     await writeFile(join(target, ".gitignore"), "node_modules\n");
@@ -262,6 +264,8 @@ describe("Phase 3 generation CLI", () => {
       [
         "docs",
         target,
+        "--via",
+        "api",
         "--provider",
         "openai",
         "--model",
@@ -351,12 +355,15 @@ describe("Phase 3 generation CLI", () => {
       readFileSync(resolve("test/recorded/phase3/onboarding.json"), "utf8"),
     );
     onboarding.purpose.text = `Example credential: ${fake}`;
+    vi.stubEnv("OPENAI_API_KEY", "fixture-key");
     const docsOut = join(temporary ?? "", "secret-docs");
     expect(
       await runCli(
         [
           "docs",
           target,
+          "--via",
+          "api",
           "--provider",
           "openai",
           "--model",
@@ -428,5 +435,119 @@ describe("Phase 3 generation CLI", () => {
     expect(forced).toBe(0);
     expect(diffs.join("")).toContain("--- a/AGENTS.md");
     expect(await hashTree(target)).not.toBe(before);
+  });
+
+  it("requires --via in a non-interactive docs run and writes nothing", async () => {
+    const target = await makeRepo();
+    const output = join(temporary ?? "", "out");
+    const createProvider = vi.fn(() => {
+      throw new Error("provider called");
+    });
+    const errors: string[] = [];
+    const code = await runCli(
+      ["docs", target, "--out", output],
+      { stdout: () => {}, stderr: (text) => errors.push(text) },
+      process.cwd(),
+      { createProvider },
+    );
+
+    expect(code).toBe(2);
+    expect(errors.join("")).toContain("--via");
+    expect(createProvider).not.toHaveBeenCalled();
+    await expect(stat(output)).rejects.toThrow();
+  });
+
+  it("names a missing provider key before writing or calling the provider", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "");
+    const target = await makeRepo();
+    const output = join(temporary ?? "", "out");
+    const createProvider = vi.fn(() => {
+      throw new Error("provider called");
+    });
+    const errors: string[] = [];
+    const code = await runCli(
+      [
+        "docs",
+        target,
+        "--via",
+        "api",
+        "--provider",
+        "openai",
+        "--model",
+        "fixture-model",
+        "--yes",
+        "--out",
+        output,
+      ],
+      { stdout: () => {}, stderr: (text) => errors.push(text) },
+      process.cwd(),
+      { createProvider },
+    );
+
+    expect(code).toBe(2);
+    expect(errors.join("")).toContain("OPENAI_API_KEY");
+    expect(createProvider).not.toHaveBeenCalled();
+    await expect(stat(output)).rejects.toThrow();
+  });
+
+  it("writes an agent prompt without calling a provider or changing the target", async () => {
+    const target = await makeRepo();
+    const before = await hashTree(target);
+    const output = join(temporary ?? "", "agent-out");
+    const createProvider = vi.fn(() => {
+      throw new Error("provider called");
+    });
+    const code = await runCli(
+      ["docs", target, "--via", "agent", "--write", "--out", output],
+      { stdout: () => {}, stderr: () => {} },
+      process.cwd(),
+      { createProvider },
+    );
+
+    expect(code).toBe(0);
+    const prompt = await readFile(
+      join(output, "docs/onboarding/AGENT_PROMPT.md"),
+      "utf8",
+    );
+    expect(prompt).toContain(target);
+    expect(prompt).toContain("Claude Code");
+    expect(prompt).not.toContain("Use strict TypeScript and ESM.");
+    expect(createProvider).not.toHaveBeenCalled();
+    expect(await hashTree(target)).toBe(before);
+  });
+
+  it("dry-runs the API reading pack without sending", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "fixture-key");
+    const target = await makeRepo();
+    const output = join(temporary ?? "", "out");
+    const stdout: string[] = [];
+    const fetchMock = vi.fn(() => {
+      throw new Error("network request during dry-run");
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const code = await runCli(
+      [
+        "docs",
+        target,
+        "--via",
+        "api",
+        "--provider",
+        "openai",
+        "--model",
+        "fixture-model",
+        "--dry-run",
+        "--out",
+        output,
+      ],
+      { stdout: (text) => stdout.push(text), stderr: () => {} },
+    );
+
+    const text = stdout.join("");
+    expect(code).toBe(0);
+    expect(text).toContain("root-guide: AGENTS.md (complete)");
+    expect(text).toContain("runtime-entry: src/index.ts (complete)");
+    expect(text).toContain("No primary spec was found.");
+    expect(fetchMock).not.toHaveBeenCalled();
+    await expect(stat(output)).rejects.toThrow();
   });
 });

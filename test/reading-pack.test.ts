@@ -18,9 +18,9 @@ describe("reading pack", () => {
       file("README.md", "# Readme\n"),
     ]);
 
-    expect(selected.files.filter((item) => item.role === "root-guide")).toEqual([
-      { path: "README.md", role: "root-guide", content: "# Readme\n" },
-    ]);
+    expect(selected.files.filter((item) => item.role === "root-guide")).toEqual(
+      [{ path: "README.md", role: "root-guide", content: "# Readme\n" }],
+    );
   });
 
   it("prefers docs/README.md over docs/index.md", () => {
@@ -29,9 +29,9 @@ describe("reading pack", () => {
       file("docs/index.md", "# Index\n"),
     ]);
 
-    expect(selected.files.filter((item) => item.role === "docs-entry")).toEqual([
-      { path: "docs/README.md", role: "docs-entry", content: "# Docs\n" },
-    ]);
+    expect(selected.files.filter((item) => item.role === "docs-entry")).toEqual(
+      [{ path: "docs/README.md", role: "docs-entry", content: "# Docs\n" }],
+    );
   });
 
   it("uses the first root-guide link that stays inside docs/", () => {
@@ -40,9 +40,9 @@ describe("reading pack", () => {
       file("docs/setup.md", "# Setup\n"),
     ]);
 
-    expect(selected.files.find((item) => item.role === "docs-entry")?.path).toBe(
-      "docs/setup.md",
-    );
+    expect(
+      selected.files.find((item) => item.role === "docs-entry")?.path,
+    ).toBe("docs/setup.md");
   });
 
   it("does not use a root-guide link that leaves docs/", () => {
@@ -51,14 +51,20 @@ describe("reading pack", () => {
       file("outside.md", "# Outside\n"),
     ]);
 
-    expect(selected.files.some((item) => item.role === "docs-entry")).toBe(false);
+    expect(selected.files.some((item) => item.role === "docs-entry")).toBe(
+      false,
+    );
   });
 
   it("does not substitute an arbitrary Markdown file as the root guide", () => {
     const selected = packFor([file("docs/notes.md", "# Notes\n")]);
 
-    expect(selected.files.some((item) => item.role === "root-guide")).toBe(false);
-    expect(selected.files.some((item) => item.path === "docs/notes.md")).toBe(false);
+    expect(selected.files.some((item) => item.role === "root-guide")).toBe(
+      false,
+    );
+    expect(selected.files.some((item) => item.path === "docs/notes.md")).toBe(
+      false,
+    );
   });
 
   it("reports a missing spec when no spec, architecture doc, or ADR exists", () => {
@@ -90,14 +96,17 @@ describe("reading pack", () => {
       file("handler.py", "def handle():\n    pass\n"),
     ]);
 
-    expect(selected.files.find((item) => item.role === "runtime-entry")?.path).toBe(
-      "handler.py",
-    );
+    expect(
+      selected.files.find((item) => item.role === "runtime-entry")?.path,
+    ).toBe("handler.py");
   });
 
   it("uses a linked architecture document when no primary spec exists", () => {
     const selected = packFor([
-      file("README.md", "See [docs](docs/README.md) and [architecture](docs/architecture.md).\n"),
+      file(
+        "README.md",
+        "See [docs](docs/README.md) and [architecture](docs/architecture.md).\n",
+      ),
       file("docs/README.md", "# Docs\n"),
       file("docs/architecture.md", "# Architecture\n"),
     ]);
@@ -127,8 +136,8 @@ describe("reading pack", () => {
     ];
     const selected = packFor(files);
 
-    expect(selected.files.find((item) => item.role === "runtime-entry")?.path).toBe(
-      "src/shared.py",
-    );
+    expect(
+      selected.files.find((item) => item.role === "runtime-entry")?.path,
+    ).toBe("src/shared.py");
   });
 });

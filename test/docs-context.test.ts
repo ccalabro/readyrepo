@@ -4,7 +4,8 @@ import {
   maxGenerationPromptChars,
   selectDocumentationContext,
 } from "../src/llm/context.js";
-import { buildOnboardingPrompt } from "../src/llm/docs.js";
+import { buildOnboardingPrompt, fitReadingPack } from "../src/llm/docs.js";
+import { selectReadingPack } from "../src/llm/readingPack.js";
 import type { SendableFile } from "../src/llm/redact.js";
 import {
   buildRepositoryGraph,
@@ -286,5 +287,59 @@ describe("documentation context selection", () => {
     const selection = select(files, graph, citedFindings);
 
     expect(selection.files.map(({ path }) => path)).toContain("src/b.ts");
+  });
+
+  it("builds the API prompt from the reading pack and omits review tooling", () => {
+    const files = [
+      file("README.md", "# Project\n"),
+      file("handler.py", "def handle():\n    pass\n"),
+      file(".coderabbit.yaml", "reviews:\n  auto: true\n"),
+    ];
+    const graph = buildRepositoryGraph(files);
+    const pack = selectReadingPack(files, graph);
+    const prompt = buildOnboardingPrompt(pack.files, [], false, graph);
+
+    expect(prompt).toContain("README.md");
+    expect(prompt).not.toContain(".coderabbit.yaml");
+  });
+
+  it("shortens the spec before the runtime entry and the root guide last", () => {
+    const spec = `specs/current/spec.md`;
+    const runtime = "handler.py";
+    const guide = "README.md";
+    const files = [
+      file(guide, `# Guide\n${"guide ".repeat(1_000)}`),
+      file(runtime, `def handle():\n    pass\n${"runtime ".repeat(1_500)}`),
+      file(spec, `# Spec\n${"spec ".repeat(3_000)}`),
+    ];
+    const graph = buildRepositoryGraph(files);
+    const pack = selectReadingPack(files, graph);
+    const fitted = fitReadingPack(pack, [], false, graph);
+    const fittedByPath = new Map(
+      fitted.files.map((item) => [item.path, item.content]),
+    );
+
+    expect(fitted.truncatedPaths).toContain(spec);
+    expect(fittedByPath.get(runtime)).toBe(files[1]?.content);
+    expect(fittedByPath.get(guide)).toBe(files[0]?.content);
+    expect(
+      buildOnboardingPrompt(fitted.files, [], false, graph).length,
+    ).toBeLessThanOrEqual(maxGenerationPromptChars);
+
+    const stillLarge = [
+      file(guide, `# Guide\n${"guide ".repeat(1_500)}`),
+      file(runtime, `def handle():\n    pass\n${"runtime ".repeat(4_000)}`),
+      file(spec, "# Spec\nshort\n"),
+    ];
+    const largeGraph = buildRepositoryGraph(stillLarge);
+    const largePack = selectReadingPack(stillLarge, largeGraph);
+    const largeFit = fitReadingPack(largePack, [], false, largeGraph);
+    const largeByPath = new Map(
+      largeFit.files.map((item) => [item.path, item.content]),
+    );
+
+    expect(largeFit.truncatedPaths).toContain(runtime);
+    expect(largeFit.truncatedPaths).not.toContain(guide);
+    expect(largeByPath.get(guide)).toBe(stillLarge[0]?.content);
   });
 });

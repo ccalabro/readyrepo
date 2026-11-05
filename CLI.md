@@ -109,10 +109,13 @@ Provider options:
 Generate citation-checked `ARCHITECTURE.md` and `ONBOARDING.md` documents for a new engineer or coding agent. Architecture includes a local module diagram and detected external service candidates with evidence to review.
 
 ```sh
-readyrepo docs ./service --provider openai --model <model-id> --dry-run
+readyrepo docs ./service --via api --provider openai --model <model-id> --dry-run
+readyrepo docs ./service --via agent --out ./readyrepo-out/service
 ```
 
-Provider, model, dry-run, confirmation, output and write options work as described for `agents`. Generated onboarding files are written under `docs/onboarding/` in the output directory. `ONBOARDING.md` explains its audience, how to use the guide, verified setup commands, a reading path, and evidence-backed first tasks. `ARCHITECTURE.md` includes a maintained-file module diagram and external service candidates labeled for confirmation. Add `--decisions` to request inferred decision records; these are labeled for human review. `--force` requires `--write`. The docs command follows linked documentation and balances manifests, config, source and test evidence within the 32,000-character prompt limit. Large files are truncated with a marker; the dry-run reports selected categories, truncated paths, exact prompt size and an approximate token count.
+`--via api` drafts through one provider call. `--via agent` writes `docs/onboarding/AGENT_PROMPT.md` and does not call a provider or copy files into the target. A non-interactive run without `--via` exits without writing. In a terminal, readyrepo asks for the choice and any missing provider or model before scanning. The API path checks `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or `XAI_API_KEY` before scanning or sending.
+
+Both paths use one local reading pack: the root guide, docs entry, runtime entry, and one optional spec. The API call sends that pack whole. If it exceeds 32,000 characters, readyrepo shortens the spec, then the runtime entry, and the root guide last. Dry-run lists each pack role and whether the file is complete or truncated. It does not add CI, service, or review-tooling files. Add `--decisions` to request inferred decision records on the same API call. `--force` requires `--write`. `ONBOARDING.md` explains its audience, how to use the guide, verified setup commands, a reading path, and evidence-backed first tasks. `ARCHITECTURE.md` includes a maintained-file module diagram and external service candidates labeled for confirmation.
 
 ## Output directory
 

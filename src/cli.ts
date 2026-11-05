@@ -27,12 +27,13 @@ import {
 } from "./llm/agentLlm.js";
 import { generateAgentFiles } from "./llm/agents.js";
 import {
+  type DocumentationSelection,
   maxGenerationPromptChars,
   selectContextFiles,
-  selectDocumentationContext,
 } from "./llm/context.js";
 import {
   buildOnboardingPrompt,
+  fitReadingPack,
   generateOnboardingContent,
 } from "./llm/docs.js";
 import {
@@ -47,9 +48,14 @@ import {
   createLlmProvider,
   type LlmProvider,
   type ProviderName,
+  providerKeys,
 } from "./llm/provider.js";
+import { selectReadingPack } from "./llm/readingPack.js";
 import { redactModelOutput, selectSendableFiles } from "./llm/redact.js";
-import { buildRepositoryGraph } from "./llm/repositoryGraph.js";
+import {
+  buildRepositoryGraph,
+  type RepositoryGraph,
+} from "./llm/repositoryGraph.js";
 import {
   agentAdditionSchema,
   omitMissingCitationLines,
@@ -58,6 +64,7 @@ import {
 import { verifyCitations } from "./llm/verifier.js";
 import { buildFindingsDocument } from "./normalize/normalize.js";
 import { mappingVersion } from "./normalize/severity.js";
+import { renderAgentPrompt } from "./render/agentPrompt.js";
 import { renderCombinedSummary } from "./render/combinedSummary.js";
 import { renderConsole } from "./render/console.js";
 import { renderNotes } from "./render/notes.js";
@@ -87,6 +94,7 @@ export interface CliIO {
   stdout(text: string): void;
   stderr(text: string): void;
   confirm?(question: string): Promise<boolean>;
+  ask?(question: string): Promise<string>;
 }
 
 export interface CliDependencies {
@@ -118,6 +126,7 @@ interface AgentOptions {
 
 interface DocsOptions extends Omit<AgentOptions, "llm"> {
   decisions?: boolean;
+  via?: "api" | "agent";
 }
 
 interface PlanOptions {
@@ -664,6 +673,145 @@ async function writeGeneration(
   return 0;
 }
 
+const providerNames = ["openai", "anthropic", "xai"] as const;
+
+function isProviderName(value: string): value is ProviderName {
+  return (providerNames as readonly string[]).includes(value);
+}
+
+async function asked(io: CliIO, question: string): Promise<string | undefined> {
+  if (!io.ask) return undefined;
+  return (await io.ask(question)).trim();
+}
+
+function selectionFromPack(
+  files: { path: string; content: string }[],
+  truncatedPaths: string[],
+  graph: RepositoryGraph,
+): DocumentationSelection {
+  const categories: DocumentationSelection["categories"] = {
+    docs: 0,
+    manifest: 0,
+    config: 0,
+    source: 0,
+    test: 0,
+    other: 0,
+  };
+  for (const file of files) {
+    const category =
+      graph.files.find((item) => item.path === file.path)?.category ?? "other";
+    categories[category] += 1;
+  }
+  return { files, categories, truncatedPaths };
+}
+
+async function resolveDocsRequest(
+  options: DocsOptions,
+  io: CliIO,
+): Promise<DocsOptions | number> {
+  let via = options.via;
+  if (!via) {
+    const answer = (
+      await asked(io, "Deliver docs via api or agent? ")
+    )?.toLowerCase();
+    if (answer === "api" || answer === "agent") via = answer;
+  }
+  if (via !== "api" && via !== "agent") {
+    io.stderr(
+      "Choose delivery with --via api or --via agent. No files were written.\n",
+    );
+    return 2;
+  }
+  if (via === "agent") return { ...options, via };
+  let provider = options.provider;
+  if (!provider) {
+    const answer = await asked(io, "Provider (openai, anthropic, xai): ");
+    if (answer && isProviderName(answer)) provider = answer;
+  }
+  if (!provider) {
+    io.stderr("--provider is required.\n");
+    return 2;
+  }
+  let model = options.model?.trim();
+  if (!model) model = await asked(io, "Model ID: ");
+  if (!model) {
+    io.stderr("--model is required.\n");
+    return 2;
+  }
+  const key = providerKeys[provider];
+  if (!process.env[key]) {
+    io.stderr(`Missing ${key}.\n`);
+    return 2;
+  }
+  return { ...options, via, provider, model };
+}
+
+async function runAgentPrompt(
+  targetPath: string,
+  options: DocsOptions,
+  io: CliIO,
+  cwd: string,
+): Promise<number> {
+  const config = await readConfig(cwd);
+  const target = resolve(cwd, targetPath);
+  if (!(await stat(target)).isDirectory())
+    throw new Error("The target must be a directory.");
+  const context = createRepoContext(target);
+  const scanned = await scanTarget(
+    { name: target.split(/[\\/]/).at(-1) ?? "repository", path: target },
+    config,
+  );
+  const selected = await selectSendableFiles(
+    context,
+    config.sendAllowlist,
+    credentialFindingPaths(
+      scanned.document.findings,
+      await context.listFiles(),
+    ),
+  );
+  const graph = buildRepositoryGraph(selected.files);
+  const pack = selectReadingPack(selected.files, graph);
+  const prompt = renderAgentPrompt({
+    repositoryPath: target,
+    pack,
+    findingIds: scanned.document.findings.map(({ id }) => id),
+  });
+  const out = resolve(
+    cwd,
+    options.out ??
+      config.outputDir ??
+      `readyrepo-out/${target.split(/[\\/]/).at(-1)}`,
+  );
+  const destination = resolve(out, "docs/onboarding/AGENT_PROMPT.md");
+  if (options.dryRun) {
+    io.stdout("Reading order:\n");
+    for (const file of pack.files) io.stdout(`- ${file.role}: ${file.path}\n`);
+    if (pack.missingSpec) io.stdout("No primary spec was found.\n");
+    io.stdout(`Prompt destination: ${destination}\n`);
+    return 0;
+  }
+  await mkdir(resolve(destination, ".."), { recursive: true });
+  await writeFile(destination, prompt);
+  io.stdout("readyrepo docs wrote 1 file(s) under docs/onboarding/.\n");
+  return 0;
+}
+
+async function runDocs(
+  targetPath: string,
+  options: DocsOptions,
+  io: CliIO,
+  cwd: string,
+  dependencies: CliDependencies,
+): Promise<number> {
+  if (options.force && !options.write)
+    throw new Error("--force requires --write.");
+  const resolved = await resolveDocsRequest(options, io);
+  if (typeof resolved === "number") return resolved;
+  if (resolved.via === "agent")
+    return runAgentPrompt(targetPath, resolved, io, cwd);
+  return runLlmGeneration("docs", targetPath, resolved, io, cwd, dependencies);
+}
+
 async function runLlmGeneration(
   kind: "agents" | "docs",
   targetPath: string,
@@ -712,20 +860,26 @@ async function runLlmGeneration(
       repositoryGraph,
     );
   };
-  const documentationSelection = repositoryGraph
-    ? selectDocumentationContext(
-        selected.files,
-        scanned.document.findings,
-        repositoryGraph,
-        (inputFiles, graph) =>
-          buildOnboardingPrompt(
-            inputFiles,
-            scanned.document.findings,
-            includeDecisions,
-            graph,
-          ),
-      )
+  const readingPack = repositoryGraph
+    ? selectReadingPack(selected.files, repositoryGraph)
     : undefined;
+  const fittedPack =
+    readingPack && repositoryGraph
+      ? fitReadingPack(
+          readingPack,
+          scanned.document.findings,
+          includeDecisions,
+          repositoryGraph,
+        )
+      : undefined;
+  const documentationSelection =
+    fittedPack && repositoryGraph
+      ? selectionFromPack(
+          fittedPack.files,
+          fittedPack.truncatedPaths,
+          repositoryGraph,
+        )
+      : undefined;
   const inputFiles = documentationSelection
     ? documentationSelection.files
     : selectContextFiles(
@@ -736,23 +890,21 @@ async function runLlmGeneration(
   const prompt = buildPrompt(inputFiles);
   const tokenEstimate = Math.ceil(prompt.length / 4);
   io.stdout(`Files included in provider input (${inputFiles.length}):\n`);
-  for (const file of inputFiles) io.stdout(`- ${file.path}\n`);
+  if (readingPack && fittedPack) {
+    for (const file of readingPack.files) {
+      const state = fittedPack.truncatedPaths.includes(file.path)
+        ? "truncated"
+        : "complete";
+      io.stdout(`- ${file.role}: ${file.path} (${state})\n`);
+    }
+    if (readingPack.missingSpec) io.stdout("No primary spec was found.\n");
+  } else {
+    for (const file of inputFiles) io.stdout(`- ${file.path}\n`);
+  }
   io.stdout(
     `Prompt size: ${prompt.length.toLocaleString()} / ${maxGenerationPromptChars.toLocaleString()} characters\n`,
   );
   io.stdout(`Estimated input tokens: about ${tokenEstimate}\n`);
-  if (documentationSelection) {
-    io.stdout("Selected input categories:\n");
-    for (const [category, count] of Object.entries(
-      documentationSelection.categories,
-    ))
-      if (count > 0) io.stdout(`  ${category}: ${count}\n`);
-    if (documentationSelection.truncatedPaths.length) {
-      io.stdout("Truncated files:\n");
-      for (const path of documentationSelection.truncatedPaths)
-        io.stdout(`  ${path}\n`);
-    }
-  }
   if (options.dryRun) return 0;
 
   const provider = dependencies.createProvider(options.provider, options.model);
@@ -1132,6 +1284,12 @@ export async function runCli(
     .description("Generate citation-checked onboarding documentation")
     .argument("<target>", "repository path")
     .addOption(
+      new Option(
+        "--via <mode>",
+        "deliver via provider API or coding-agent prompt",
+      ).choices(["api", "agent"]),
+    )
+    .addOption(
       new Option("--provider <provider>", "LLM provider").choices([
         "openai",
         "anthropic",
@@ -1150,18 +1308,11 @@ export async function runCli(
     .option("--force", "overwrite existing target files (requires --write)")
     .addHelpText(
       "after",
-      "\nExample:\n  readyrepo docs ./service --provider openai --model <model-id> --dry-run\n",
+      "\nExamples:\n  readyrepo docs ./service --via api --provider openai --model <model-id> --dry-run\n  readyrepo docs ./service --via agent --out ./readyrepo-out/service\n",
     )
     .action(async (target: string, options: DocsOptions) => {
       try {
-        result = await runLlmGeneration(
-          "docs",
-          target,
-          options,
-          io,
-          cwd,
-          dependencies,
-        );
+        result = await runDocs(target, options, io, cwd, dependencies);
       } catch (error) {
         io.stderr(
           `${error instanceof Error ? error.message : "Docs generation failed."}\n`,
@@ -1193,6 +1344,17 @@ const noopIO: CliIO = {
           });
           try {
             return /^y(?:es)?$/i.test((await prompt.question(question)).trim());
+          } finally {
+            prompt.close();
+          }
+        },
+        ask: async (question: string) => {
+          const prompt = createInterface({
+            input: process.stdin,
+            output: process.stdout,
+          });
+          try {
+            return (await prompt.question(question)).trim();
           } finally {
             prompt.close();
           }

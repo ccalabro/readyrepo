@@ -17,13 +17,19 @@ describe("repository graph", () => {
       file("src/handler.spec.ts", "it('handles', () => {});\n"),
     ]);
 
-    expect(graph.files.find((item) => item.path.endsWith("spec.md"))).toMatchObject({
+    expect(
+      graph.files.find((item) => item.path.endsWith("spec.md")),
+    ).toMatchObject({
       category: "docs",
     });
-    expect(graph.files.find((item) => item.path.includes("archive"))).toMatchObject({
+    expect(
+      graph.files.find((item) => item.path.includes("archive")),
+    ).toMatchObject({
       category: "docs",
     });
-    expect(graph.files.find((item) => item.path.endsWith(".spec.ts"))).toMatchObject({
+    expect(
+      graph.files.find((item) => item.path.endsWith(".spec.ts")),
+    ).toMatchObject({
       category: "test",
     });
   });

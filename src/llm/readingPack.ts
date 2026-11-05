@@ -97,7 +97,8 @@ export function selectReadingPack(
   const rootGuide = files
     .filter(
       (file) =>
-        !file.path.includes("/") && rootGuideNames.includes(fileName(file.path)),
+        !file.path.includes("/") &&
+        rootGuideNames.includes(fileName(file.path)),
     )
     .sort(
       (left, right) =>
@@ -118,10 +119,13 @@ export function selectReadingPack(
   seat(docsEntry?.path, "docs-entry");
 
   const namedRuntime = runtimeStems
-    .map((name) =>
-      files
-        .filter((file) => sourcePaths.has(file.path) && stem(file.path) === name)
-        .sort((left, right) => left.path.localeCompare(right.path))[0],
+    .map(
+      (name) =>
+        files
+          .filter(
+            (file) => sourcePaths.has(file.path) && stem(file.path) === name,
+          )
+          .sort((left, right) => left.path.localeCompare(right.path))[0],
     )
     .find((file) => file !== undefined);
   const importCounts = new Map<string, number>();
@@ -133,7 +137,8 @@ export function selectReadingPack(
     .filter((file) => sourcePaths.has(file.path))
     .sort((left, right) => {
       const byCount =
-        (importCounts.get(right.path) ?? 0) - (importCounts.get(left.path) ?? 0);
+        (importCounts.get(right.path) ?? 0) -
+        (importCounts.get(left.path) ?? 0);
       return byCount || left.path.localeCompare(right.path);
     })[0];
   seat(namedRuntime?.path ?? mostImported?.path, "runtime-entry");
@@ -147,7 +152,9 @@ export function selectReadingPack(
     .map((path) => available.get(path))
     .find(
       (file): file is SendableFile =>
-        file !== undefined && isArchitectureDoc(file.path) && !seated.has(file.path),
+        file !== undefined &&
+        isArchitectureDoc(file.path) &&
+        !seated.has(file.path),
     );
   const adr = files
     .filter((file) => isAdr(file.path))
