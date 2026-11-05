@@ -294,12 +294,7 @@ async function runScan(
   const firstTarget = selection.targets[0];
   if (!firstTarget)
     throw new Error("At least one repository target is required.");
-  const out = resolve(
-    cwd,
-    options.out ??
-      config.outputDir ??
-      (multi ? "readyrepo-out" : `readyrepo-out/${firstTarget.name}`),
-  );
+  const out = resolve(cwd, options.out ?? config.outputDir ?? "readyrepo-out");
   const successes: ScannedTarget[] = [];
   const errors: TargetError[] = [];
 
@@ -307,7 +302,7 @@ async function runScan(
     try {
       const scanned = await scanTarget(target, config);
       successes.push(scanned);
-      const targetOut = multi ? resolve(out, target.name) : out;
+      const targetOut = resolve(out, target.name, "scan-output");
       await writeTargetOutput(scanned, targetOut, selected);
     } catch (error) {
       if (!multi) {

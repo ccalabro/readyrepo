@@ -163,25 +163,34 @@ describe("evidence contract", () => {
       ),
     ).toBe(0);
     const firstReport = JSON.parse(
-      await readFile(join(output, "findings.json"), "utf8"),
+      await readFile(
+        join(output, "py-strong", "scan-output", "findings.json"),
+        "utf8",
+      ),
     );
     const repeatedReport = JSON.parse(
-      await readFile(join(secondOutput, "findings.json"), "utf8"),
+      await readFile(
+        join(secondOutput, "py-strong", "scan-output", "findings.json"),
+        "utf8",
+      ),
     );
     firstReport.generatedAt = "";
     repeatedReport.generatedAt = "";
     expect(repeatedReport).toEqual(firstReport);
     for (const file of [
-      "notes.txt",
-      "verification.md",
-      "raw/harness-score.json",
+      "py-strong/scan-output/notes.txt",
+      "py-strong/scan-output/verification.md",
+      "py-strong/scan-output/raw/harness-score.json",
     ]) {
       expect(await readFile(join(secondOutput, file), "utf8")).toBe(
         await readFile(join(output, file), "utf8"),
       );
     }
     const report = JSON.parse(
-      await readFile(join(output, "findings.json"), "utf8"),
+      await readFile(
+        join(output, "py-strong", "scan-output", "findings.json"),
+        "utf8",
+      ),
     ) as {
       findings: Array<{
         id: string;

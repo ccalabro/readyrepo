@@ -97,7 +97,7 @@ describe("Phase 1 output goldens", () => {
           { stdout: () => {}, stderr: () => {} },
         ),
       ).toBe(0);
-      await compareOrUpdate(name, output);
+      await compareOrUpdate(name, join(output, name, "scan-output"));
     }
     const multiOutput = join(temporary, "out-multi");
     expect(
@@ -125,8 +125,9 @@ async function compareOrUpdate(name: string, output: string): Promise<void> {
   );
   if (process.env.UPDATE_GOLDEN === "1")
     await mkdir(golden, { recursive: true });
-  for (const file of files) {
-    const actual = await readFile(join(output, file), "utf8");
+  for (const outputFile of files) {
+    const file = outputFile.replace(/\/scan-output\//, "/");
+    const actual = await readFile(join(output, outputFile), "utf8");
     const expectedPath = join(golden, file);
     if (process.env.UPDATE_GOLDEN === "1") {
       await mkdir(join(expectedPath, ".."), { recursive: true });

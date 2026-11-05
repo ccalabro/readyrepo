@@ -78,6 +78,7 @@ describe("Phase 1 CLI", () => {
   it("writes findings, raw scanner JSON, notes, and verification outside the target", async () => {
     const target = await makeRepo();
     const output = join(dirname(target), "output");
+    const scanOutput = join(output, "py-strong", "scan-output");
     const before = await hashTree(target);
     const stdout: string[] = [];
     const code = await runCli(
@@ -85,25 +86,26 @@ describe("Phase 1 CLI", () => {
       { stdout: (text) => stdout.push(text), stderr: () => {} },
     );
     expect(code).toBe(0);
-    expect((await readdir(output)).sort()).toEqual([
+    expect((await readdir(scanOutput)).sort()).toEqual([
       "findings.json",
       "notes.txt",
       "raw",
       "verification.md",
     ]);
     const report = JSON.parse(
-      await readFile(join(output, "findings.json"), "utf8"),
+      await readFile(join(scanOutput, "findings.json"), "utf8"),
     );
     expect(report.repo.name).toBe("py-strong");
     expect(JSON.stringify(report)).not.toContain(temporary);
     expect(
-      JSON.parse(await readFile(join(output, "raw/harness-score.json"), "utf8"))
-        .root,
+      JSON.parse(
+        await readFile(join(scanOutput, "raw/harness-score.json"), "utf8"),
+      ).root,
     ).toBe(".");
     expect(stdout.join("\n")).toContain("readyrepo scan");
     const explained: string[] = [];
     expect(
-      await runCli(["explain", report.findings[0].id, "--out", output], {
+      await runCli(["explain", report.findings[0].id, "--out", scanOutput], {
         stdout: (text) => explained.push(text),
         stderr: () => {},
       }),
@@ -115,6 +117,7 @@ describe("Phase 1 CLI", () => {
   it("reports deferred md output and uses the documented usage and target exit codes", async () => {
     const target = await makeRepo();
     const output = join(dirname(target), "md-output");
+    const scanOutput = join(output, "py-strong", "scan-output");
     const stderr: string[] = [];
     expect(
       await runCli(["scan", target, "--out", output, "--format", "md"], {
@@ -123,7 +126,7 @@ describe("Phase 1 CLI", () => {
       }),
     ).toBe(0);
     expect(stderr.join("\n")).toBe("");
-    expect(await readdir(output)).toContain("summary.md");
+    expect(await readdir(scanOutput)).toContain("summary.md");
     const missing = join(dirname(target), "not-a-repo");
     await mkdir(missing);
     expect(
@@ -182,7 +185,9 @@ describe("Phase 1 CLI", () => {
         cwd,
       ),
     ).toBe(0);
-    expect(await readdir(join(cwd, "reports"))).toContain("findings.json");
+    expect(
+      await readdir(join(cwd, "reports", "py-strong", "scan-output")),
+    ).toContain("findings.json");
     await writeFile(
       join(cwd, "readyrepo.config.yaml"),
       "severityOverrides:\n  CI-03: Urgent\n",
@@ -260,13 +265,24 @@ describe("Phase 1 CLI", () => {
         ),
       ).toBe(0);
       const finding = JSON.parse(
-        await readFile(join(output, "findings.json"), "utf8"),
+        await readFile(
+          join(output, "py-strong", "scan-output", "findings.json"),
+          "utf8",
+        ),
       ).findings[0];
       expect(
-        await runCli(["explain", finding.id, "--out", output], {
-          stdout: () => {},
-          stderr: () => {},
-        }),
+        await runCli(
+          [
+            "explain",
+            finding.id,
+            "--out",
+            join(output, "py-strong", "scan-output"),
+          ],
+          {
+            stdout: () => {},
+            stderr: () => {},
+          },
+        ),
       ).toBe(0);
       expect(
         await runCli(
@@ -348,7 +364,7 @@ describe("Phase 1 CLI", () => {
     );
 
     const multiFindingJson = await readFile(
-      join(output, "api/findings.json"),
+      join(output, "api/scan-output/findings.json"),
       "utf8",
     );
     const singleOutput = join(temporary, "single");
@@ -365,9 +381,12 @@ describe("Phase 1 CLI", () => {
         io,
       ),
     ).toBe(0);
-    expect(await readFile(join(singleOutput, "findings.json"), "utf8")).toBe(
-      multiFindingJson,
-    );
+    expect(
+      await readFile(
+        join(singleOutput, "py-strong", "scan-output", "findings.json"),
+        "utf8",
+      ),
+    ).toBe(multiFindingJson);
     vi.useRealTimers();
   });
 
