@@ -4,7 +4,7 @@
 Audience: new engineer or coding agent joining this repository.
 
 ## How to use this guide
-Start with the verified setup commands, then follow the reading path to understand the system. Use the first tasks as small, evidence-backed ways to get oriented; verify each step against the current repository state.
+Start with the verified setup commands, then follow the short reading path. Suggested fixes are scanner findings, not the orientation path; verify each step against the current repository state.
 
 ## Setup commands
 - `pnpm install`
@@ -16,11 +16,9 @@ Start with the verified setup commands, then follow the reading path to understa
 3. `src/index.ts` — Find the entry point.
 4. `src/greet.ts` — Read the small implementation.
 5. `test/greet.test.ts` — See the test style.
-6. `.github/workflows/ci.yml` — Review continuous integration.
-7. `AGENTS.md` — Read repository guidance.
-8. `.gitignore` — Check ignored files.
+6. `AGENTS.md` — Read repository guidance.
 
-## First small tasks
+## Suggested fixes
 - Keep the agent instructions focused. (AIR-M1)
 
 ## Who to ask

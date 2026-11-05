@@ -35,8 +35,8 @@ describe("onboarding renderers", () => {
     const first = renderRepositoryModuleDiagram(graph);
     const second = renderRepositoryModuleDiagram(graph);
     expect(first).toBe(second);
-    expect(first).toContain("flowchart TD");
-    expect(first).toContain("m0 --> m1");
+    expect(first).toContain("flowchart LR");
+    expect(first).toContain("import links");
     expect(first).not.toContain(".next");
   });
 
@@ -54,7 +54,7 @@ describe("onboarding renderers", () => {
             {
               path: "src/jobs.py",
               line: 4,
-              signal: "repository reference databricks.sdk",
+              signal: "dependency or SDK reference databricks-sdk",
             },
           ],
         },
@@ -140,9 +140,16 @@ describe("onboarding renderers", () => {
     expect(docs.get("ONBOARDING.md")).toContain("new engineer or coding agent");
     expect(docs.get("ONBOARDING.md")).toContain("How to use this guide");
     expect(docs.get("ONBOARDING.md")).toContain("pnpm test");
+    expect(docs.get("ONBOARDING.md")).toContain("Suggested fixes");
+    expect(docs.get("ONBOARDING.md")).not.toContain("## First small tasks");
     expect(docs.get("ONBOARDING.md")).toContain("AIR-H1");
+    expect(docs.get("ONBOARDING.md")?.match(/Start here/g)).toHaveLength(6);
     expect(docs.get("ONBOARDING.md")).toContain(
       "[Human: add the repository owner or team contact.]",
+    );
+    expect(docs.get("ARCHITECTURE.md")).toContain("System map");
+    expect(docs.get("ARCHITECTURE.md")).toContain(
+      "HTTP API arrows are heuristics",
     );
     expect(docs.get("ARCHITECTURE.md")).toContain("Databricks");
     expect(docs.get("ARCHITECTURE.md")).toContain("candidate; confirm");
@@ -152,6 +159,128 @@ describe("onboarding renderers", () => {
     expect(docs.get("ARCHITECTURE.md")).not.toContain(".next");
     expect(docs.has("DECISIONS.md")).toBe(false);
     expect(docs.get("GENERATED.md")).toContain("Files sent: README.md");
+  });
+
+  it("ranks strong service evidence and collapses prose-only mentions", () => {
+    const graph: RepositoryGraph = {
+      files: [],
+      edges: [],
+      serviceCandidates: [
+        {
+          name: "PostgreSQL",
+          evidence: [
+            {
+              path: ".specify/memory/constitution.md",
+              line: 14,
+              signal: "repository reference postgres",
+            },
+            {
+              path: "pyproject.toml",
+              line: 9,
+              signal: "dependency or SDK reference psycopg",
+            },
+            {
+              path: "src/settings.py",
+              line: 3,
+              signal: "environment variable POSTGRES_HOST",
+            },
+          ],
+        },
+        {
+          name: "Azure",
+          evidence: [
+            {
+              path: "docs/note.md",
+              line: 4,
+              signal: "repository reference azure",
+            },
+          ],
+        },
+        {
+          name: "AWS",
+          evidence: [
+            {
+              path: "pyproject.toml",
+              line: 8,
+              signal: "dependency or SDK reference boto3",
+            },
+          ],
+        },
+        {
+          name: "Amazon Cognito",
+          evidence: [
+            {
+              path: "pyproject.toml",
+              line: 10,
+              signal: "dependency or SDK reference cognito",
+            },
+          ],
+        },
+      ],
+    };
+    const docs = renderOnboardingDocs(
+      {
+        purpose: {
+          text: "A small service",
+          sources: [{ path: "README.md", line: 2 }],
+        },
+        components: [],
+        flows: [],
+        externalServices: [
+          {
+            name: "PostgreSQL",
+            description: "Stores the ledger.",
+            envVars: ["POSTGRES_HOST"],
+            sources: [{ path: "pyproject.toml", line: 9 }],
+          },
+        ],
+        readingPath: Array.from({ length: 4 }, () => ({
+          path: "README.md",
+          reason: "Start here",
+        })),
+        firstTasks: [],
+        whoToAsk: "Ask the maintainer.",
+        decisions: [],
+      },
+      [],
+      graph,
+      {
+        files: [],
+        categories: {
+          docs: 0,
+          manifest: 0,
+          config: 0,
+          source: 0,
+          test: 0,
+          other: 0,
+        },
+        truncatedPaths: [],
+      },
+      {
+        version: "0.1.0",
+        date: "2026-11-02",
+        provider: "openai",
+        model: "fixture-model",
+        inputTokens: 1,
+        outputTokens: 1,
+        files: [],
+        dropped: [],
+      },
+    );
+    const architecture = docs.get("ARCHITECTURE.md") ?? "";
+    const postgres = architecture
+      .split("\n")
+      .find((line) => line.includes("**PostgreSQL**"));
+    expect(postgres).toContain("pyproject.toml:9");
+    expect(postgres).toContain("src/settings.py:3");
+    expect(postgres).not.toContain("constitution.md");
+    expect(postgres?.indexOf("pyproject.toml")).toBeLessThan(
+      postgres?.indexOf("src/settings.py") ?? 0,
+    );
+    expect(architecture).toContain("**Amazon Cognito**");
+    expect(architecture).not.toContain("**AWS**");
+    expect(architecture).toContain("Mentioned in prose only: Azure");
+    expect(architecture).not.toContain("+");
   });
 
   it("keeps deterministic commands authoritative and writes only cited scoped rules", () => {

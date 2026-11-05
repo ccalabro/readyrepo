@@ -105,6 +105,68 @@ describe("repository graph", () => {
     ).toBe(databricks?.evidence.length);
   });
 
+  it("does not invent a Python import from a unique filename outside known source roots", () => {
+    const graph = buildRepositoryGraph([
+      file("src/app.py", "from _snapshot import load\n"),
+      file("notes/_snapshot.py", "def load(): pass\n"),
+    ]);
+
+    expect(graph.edges).toEqual([]);
+  });
+
+  it("resolves a bare Python import only when one known source root contains it", () => {
+    const unique = buildRepositoryGraph([
+      file("dashboard/backend/app.py", "from _snapshot import load\n"),
+      file("scripts/_snapshot.py", "def load(): pass\n"),
+    ]);
+    const ambiguous = buildRepositoryGraph([
+      file("dashboard/backend/app.py", "from _snapshot import load\n"),
+      file("scripts/_snapshot.py", "def load(): pass\n"),
+      file("lib/_snapshot.py", "def load(): pass\n"),
+    ]);
+
+    expect(unique.edges).toContainEqual({
+      from: "dashboard/backend/app.py",
+      to: "scripts/_snapshot.py",
+      kind: "import",
+    });
+    expect(ambiguous.edges).toEqual([]);
+  });
+
+  it("keeps workers and runtime wiring in separate diagram layers", () => {
+    const graph = buildRepositoryGraph([
+      file("handler.py", "from src.application.run import run\n"),
+      file("src/application/run.py", "def run(): pass\n"),
+      file("src/composition_root.py", "from src.application.run import run\n"),
+    ]);
+    const diagram = renderRepositoryModuleDiagram(graph);
+
+    expect(diagram).toContain("Workers and scripts");
+    expect(diagram).toContain("Runtime and wiring");
+    expect(diagram).not.toContain("package dependencies");
+    expect(diagram).toContain("import links");
+  });
+
+  it("labels a detected HTTP API link as a heuristic and does not count it as an import", () => {
+    const graph = buildRepositoryGraph([
+      file(
+        "dashboard/backend/urls.py",
+        'urlpatterns = [path("api/", include("api.urls"))]\n',
+      ),
+      file("dashboard/frontend/client.ts", 'fetch(API_BASE + "/api/goals")\n'),
+    ]);
+    const diagram = renderRepositoryModuleDiagram(graph);
+
+    expect(graph.edges).toContainEqual({
+      from: "dashboard/frontend/client.ts",
+      to: "dashboard/backend/urls.py",
+      kind: "http-api",
+    });
+    expect(diagram).toContain("HTTP API heuristic");
+    expect(diagram).not.toContain("package dependencies");
+    expect(diagram).not.toContain("import links");
+  });
+
   it("omits unresolved, dynamic, and generated-file imports from the module graph", () => {
     const graph = buildRepositoryGraph([
       file(

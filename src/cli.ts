@@ -1,5 +1,5 @@
 import { realpathSync } from "node:fs";
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { relative, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
@@ -670,6 +670,8 @@ async function writeGeneration(
     }
   }
   await writeFile(resolve(out, "GENERATED.md"), manifest);
+  if (folder === "docs/onboarding")
+    await rm(resolve(destination, "FIRST_WEEK.md"), { force: true });
   return 0;
 }
 

@@ -37,6 +37,21 @@ const finding: Finding = {
   contested: null,
 };
 
+it("asks for a short reading path and keeps finding tasks out of orientation", () => {
+  const prompt = buildOnboardingPrompt(
+    [file("README.md", "# Sample\n")],
+    [finding],
+    false,
+    buildRepositoryGraph([file("README.md", "# Sample\n")]),
+  );
+
+  expect(prompt).toContain("4–6");
+  expect(prompt).toContain("Suggested fixes");
+  expect(prompt).not.toContain("8–15");
+  expect(prompt).toContain("README");
+  expect(prompt).toContain("runtime entry");
+});
+
 function select(
   files: SendableFile[],
   graph: RepositoryGraph,
@@ -257,6 +272,72 @@ describe("documentation context selection", () => {
     expect(
       buildOnboardingPrompt(selection.files, [], false, graph).length,
     ).toBeLessThanOrEqual(maxGenerationPromptChars);
+  });
+
+  it("does not spend the config slot on review-bot or agent-tooling files", () => {
+    const files = [
+      file("README.md", "# Service\n"),
+      file("pyproject.toml", "[project]\nname = 'service'\n"),
+      file(
+        "bitbucket-pipelines.yml",
+        "pipelines:\n  default:\n    - step: pytest\n",
+      ),
+      file(
+        ".coderabbit.yaml",
+        `reviews:\n  path_instructions:\n    - path: "**"\n      instructions: Check AWS and PostgreSQL usage.\n${"rule: true\n".repeat(400)}`,
+      ),
+      file(
+        ".specify/workflows/speckit/workflow.yml",
+        `name: speckit\n${"step: true\n".repeat(400)}`,
+      ),
+      file("handler.py", "def lambda_handler(): pass\n"),
+    ];
+    const selection = select(files, buildRepositoryGraph(files));
+    const selectedPaths = selection.files.map(({ path }) => path);
+
+    expect(selectedPaths).toContain("bitbucket-pipelines.yml");
+    expect(selectedPaths).not.toContain(".coderabbit.yaml");
+    expect(selectedPaths).not.toContain(
+      ".specify/workflows/speckit/workflow.yml",
+    );
+  });
+
+  it("includes a cited review-bot file only as a short excerpt", () => {
+    const files = [
+      file("README.md", "# Service\n"),
+      file(
+        "bitbucket-pipelines.yml",
+        "pipelines:\n  default:\n    - step: pytest\n",
+      ),
+      file(
+        ".coderabbit.yaml",
+        `reviews:\n  path_instructions:\n    - path: "**"\n      instructions: Check the undefined command.\n${"rule: true\n".repeat(400)}`,
+      ),
+    ];
+    const cited = {
+      ...finding,
+      id: "AIR-M1",
+      evidence: [
+        {
+          kind: "file" as const,
+          path: ".coderabbit.yaml",
+          line: 4,
+          excerpt: "undefined command",
+        },
+      ],
+    };
+    const selection = select(files, buildRepositoryGraph(files), [cited]);
+    const review = selection.files.find(
+      ({ path }) => path === ".coderabbit.yaml",
+    );
+
+    expect(selection.files.map(({ path }) => path)).toContain(
+      "bitbucket-pipelines.yml",
+    );
+    expect(
+      review?.content.length ?? Number.POSITIVE_INFINITY,
+    ).toBeLessThanOrEqual(800);
+    expect(review?.content).toContain("[truncated for provider context]");
   });
 
   it("keeps remaining cited source files ahead of generic long candidates", () => {

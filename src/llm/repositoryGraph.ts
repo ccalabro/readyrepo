@@ -19,7 +19,7 @@ export interface GraphFile {
 export interface GraphEdge {
   from: string;
   to: string;
-  kind: "doc-link" | "import";
+  kind: "doc-link" | "import" | "http-api";
 }
 
 export interface ServiceEvidence {
@@ -82,6 +82,8 @@ const sourceExtensions = new Set([
 ]);
 
 const javascriptExtensions = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"];
+
+const pythonSourceRoots = ["src", "app", "lib", "scripts", "dashboard/backend"];
 
 const serviceIndicators = [
   { name: "Databricks", pattern: /databricks/i },
@@ -238,7 +240,17 @@ function resolvePythonImport(
   }
   base = posix.normalize(base);
   if (base === ".." || base.startsWith("../")) return undefined;
-  return resolveModuleFile(base, files, [".py"], ["__init__.py"]);
+  const exact = resolveModuleFile(base, files, [".py"], ["__init__.py"]);
+  if (exact || module.startsWith(".")) return exact;
+
+  // Bare imports can resolve through a conventional source root on sys.path.
+  // Only those roots count; a unique filename elsewhere is not an import edge.
+  const rooted = pythonSourceRoots
+    .map((root) =>
+      resolveModuleFile(`${root}/${base}`, files, [".py"], ["__init__.py"]),
+    )
+    .filter((path): path is string => path !== undefined);
+  return rooted.length === 1 ? rooted[0] : undefined;
 }
 
 function maskJavaScriptComments(content: string): string {
@@ -369,6 +381,30 @@ function importsFor(file: SendableFile, files: Set<string>): GraphEdge[] {
   return edges;
 }
 
+function frontendApiEdges(files: SendableFile[]): GraphEdge[] {
+  const djangoApiRoots = files.filter(
+    ({ path, content }) =>
+      path.endsWith(".py") &&
+      /path\s*\(\s*["']api\/?["']\s*,\s*include\s*\(/.test(content),
+  );
+  if (!djangoApiRoots.length) return [];
+
+  const apiClients = files.filter(
+    ({ path, content }) =>
+      /\.(?:js|jsx|mjs|cjs|ts|tsx)$/i.test(path) &&
+      /\bfetch\s*\(/.test(content) &&
+      /\bAPI_BASE\b/.test(content) &&
+      /["'`]\/api\//.test(content),
+  );
+  return apiClients.flatMap((client) =>
+    djangoApiRoots.map((apiRoot) => ({
+      from: client.path,
+      to: apiRoot.path,
+      kind: "http-api" as const,
+    })),
+  );
+}
+
 function serviceSignal(
   path: string,
   line: string,
@@ -465,6 +501,7 @@ export function buildRepositoryGraph(files: SendableFile[]): RepositoryGraph {
       ...(category === "source" ? importsFor(file, fileSet) : []),
     ];
   });
+  edges.push(...frontendApiEdges(maintainedFiles));
   const uniqueEdges = new Map(
     edges.map((edge) => [`${edge.from}\0${edge.to}\0${edge.kind}`, edge]),
   );
@@ -481,39 +518,221 @@ export function buildRepositoryGraph(files: SendableFile[]): RepositoryGraph {
 }
 
 function moduleName(path: string): string {
-  const directory = dirname(path);
-  return directory === "." ? "root" : directory;
+  const segments = path.split(posix.sep);
+  const filename = segments.at(-1) ?? path;
+  const stem = filename.replace(/\.[^.]+$/, "");
+  if (segments[0] === "src") {
+    if (segments.length === 2)
+      return stem === "__init__" ? "src" : `src.${stem}`;
+    return `src/${segments[1]}`;
+  }
+  if (segments.length === 1) return stem;
+  return segments.slice(0, Math.min(2, segments.length - 1)).join(posix.sep);
+}
+
+interface ArchitectureLayer {
+  id: string;
+  label: string;
+}
+
+function architectureLayer(module: string): ArchitectureLayer {
+  const parts = module.toLowerCase().split(/[/.]/);
+  if (
+    parts.some((part) =>
+      ["frontend", "client", "presentation", "ui", "web"].includes(part),
+    )
+  )
+    return { id: "presentation", label: "Frontend" };
+  if (parts.some((part) => ["backend", "api", "server"].includes(part)))
+    return { id: "backend", label: "Backend API" };
+  if (
+    parts.some((part) =>
+      ["infrastructure", "adapters", "persistence", "repositories"].includes(
+        part,
+      ),
+    )
+  )
+    return { id: "infrastructure", label: "Infrastructure adapters" };
+  if (
+    parts.some((part) =>
+      [
+        "application",
+        "domain",
+        "extraction",
+        "core",
+        "services",
+        "use_cases",
+        "usecases",
+      ].includes(part),
+    )
+  )
+    return { id: "core", label: "Application core" };
+  if (
+    parts.some((part) =>
+      [
+        "workers",
+        "worker",
+        "scripts",
+        "jobs",
+        "handler",
+        "handlers",
+        "lambda",
+        "entrypoint",
+        "cli",
+      ].includes(part),
+    )
+  )
+    return { id: "workers", label: "Workers and scripts" };
+  if (
+    parts.some((part) =>
+      [
+        "composition_root",
+        "config",
+        "configuration",
+        "logging_config",
+      ].includes(part),
+    )
+  )
+    return { id: "runtime", label: "Runtime and wiring" };
+  return { id: "other", label: "Other modules" };
+}
+
+function isArchitectureSourcePath(path: string): boolean {
+  const segments = path.toLowerCase().split(posix.sep);
+  const excluded = new Set([
+    "migration",
+    "migrations",
+    "test",
+    "tests",
+    "__tests__",
+    "fixtures",
+  ]);
+  const toolingRoots = new Set([
+    ".specify",
+    ".claude",
+    ".cursor",
+    ".codex",
+    ".github",
+    ".husky",
+  ]);
+  return (
+    !segments.some((segment) => excluded.has(segment)) &&
+    !toolingRoots.has(segments[0] ?? "")
+  );
 }
 
 export function renderRepositoryModuleDiagram(graph: RepositoryGraph): string {
   const sourceFiles = graph.files.filter(
-    ({ category, path }) => category === "source" && !isGeneratedPath(path),
+    ({ category, path }) =>
+      category === "source" &&
+      !isGeneratedPath(path) &&
+      isArchitectureSourcePath(path),
   );
-  const modules = new Set(sourceFiles.map(({ path }) => moduleName(path)));
+  const moduleLayers = new Map<string, ArchitectureLayer>();
+  const layerModules = new Map<string, Set<string>>();
+  for (const { path } of sourceFiles) {
+    const module = moduleName(path);
+    const layer = architectureLayer(module);
+    moduleLayers.set(module, layer);
+    const members = layerModules.get(layer.id) ?? new Set<string>();
+    members.add(module);
+    layerModules.set(layer.id, members);
+  }
+  const allLayers = [
+    ...new Map(
+      [...moduleLayers.values()].map((layer) => [layer.id, layer]),
+    ).values(),
+  ];
   const sourcePaths = new Set(sourceFiles.map(({ path }) => path));
-  const edges = new Set<string>();
+  const layerLinks = new Map<
+    string,
+    {
+      source: ArchitectureLayer;
+      destination: ArchitectureLayer;
+      importPairs: Set<string>;
+      httpPairs: Set<string>;
+    }
+  >();
   for (const edge of graph.edges) {
     if (
-      edge.kind !== "import" ||
+      !["import", "http-api"].includes(edge.kind) ||
       isGeneratedPath(edge.from) ||
       isGeneratedPath(edge.to) ||
+      !isArchitectureSourcePath(edge.from) ||
+      !isArchitectureSourcePath(edge.to) ||
       !sourcePaths.has(edge.from) ||
       !sourcePaths.has(edge.to)
     )
       continue;
-    const source = moduleName(edge.from);
-    const destination = moduleName(edge.to);
-    if (source !== destination) edges.add(`${source}\0${destination}`);
+    const sourceModule = moduleName(edge.from);
+    const destinationModule = moduleName(edge.to);
+    const source = moduleLayers.get(sourceModule);
+    const destination = moduleLayers.get(destinationModule);
+    if (!source || !destination || source.id === destination.id) continue;
+    const key = `${source.id}\0${destination.id}`;
+    const link = layerLinks.get(key) ?? {
+      source,
+      destination,
+      importPairs: new Set<string>(),
+      httpPairs: new Set<string>(),
+    };
+    const pairs = edge.kind === "http-api" ? link.httpPairs : link.importPairs;
+    pairs.add(`${sourceModule}\0${destinationModule}`);
+    layerLinks.set(key, link);
   }
-  const names = [...modules].sort();
-  const ids = new Map(names.map((name, index) => [name, `m${index}`]));
-  const lines = ["flowchart TD"];
-  for (const name of names)
-    lines.push(`  ${ids.get(name)}["${name.replaceAll('"', "'")}"]`);
-  for (const edge of [...edges].sort()) {
-    const [source, destination] = edge.split("\0");
-    if (source && destination)
-      lines.push(`  ${ids.get(source)} --> ${ids.get(destination)}`);
+  const linkVolume = (link: {
+    importPairs: Set<string>;
+    httpPairs: Set<string>;
+  }) => link.importPairs.size + link.httpPairs.size;
+  const connections = [...layerLinks.values()].sort(
+    (a, b) =>
+      linkVolume(b) - linkVolume(a) ||
+      a.source.label.localeCompare(b.source.label) ||
+      a.destination.label.localeCompare(b.destination.label),
+  );
+  const visibleConnections = connections.slice(0, 8);
+  const visibleLayers = new Map<string, ArchitectureLayer>();
+  for (const link of visibleConnections) {
+    visibleLayers.set(link.source.id, link.source);
+    visibleLayers.set(link.destination.id, link.destination);
   }
+  const layers = connections.length
+    ? [...visibleLayers.values()].sort((a, b) => a.label.localeCompare(b.label))
+    : allLayers.sort((a, b) => a.label.localeCompare(b.label));
+  const ids = new Map(layers.map((layer, index) => [layer.id, `l${index}`]));
+  const displayLayer = (layer: ArchitectureLayer): string => {
+    const members = [...(layerModules.get(layer.id) ?? [])]
+      .map((member) => member.replace(/^src[/.]/, ""))
+      .sort();
+    const summary = members.slice(0, 3).join(", ");
+    const omitted = members.length - 3;
+    return `${layer.label}${summary ? ` (${summary}${omitted > 0 ? `, +${omitted}` : ""})` : ""}`;
+  };
+  const lines = ["flowchart LR"];
+  for (const layer of layers) {
+    const label = displayLayer(layer).replace(/["[\]\r\n]/g, "'");
+    lines.push(`  ${ids.get(layer.id)}["${label}"]`);
+  }
+  for (const link of visibleConnections) {
+    const labels = [
+      ...(link.httpPairs.size
+        ? [`HTTP API heuristic (${link.httpPairs.size})`]
+        : []),
+      ...(link.importPairs.size
+        ? [`${link.importPairs.size} import links`]
+        : []),
+    ];
+    lines.push(
+      `  ${ids.get(link.source.id)} -->|${labels.join("; ")}| ${ids.get(link.destination.id)}`,
+    );
+  }
+  if (!connections.length)
+    lines.push(
+      '  note["No cross-layer imports or HTTP API links were resolved. Dynamic or runtime relationships may be missing."]',
+    );
+  if (connections.length > visibleConnections.length)
+    lines.push(
+      `  more["${connections.length - visibleConnections.length} lower-volume layer links omitted"]`,
+    );
   return lines.join("\n");
 }

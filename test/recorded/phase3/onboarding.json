@@ -34,12 +34,7 @@
     { "path": "src/index.ts", "reason": "Find the entry point." },
     { "path": "src/greet.ts", "reason": "Read the small implementation." },
     { "path": "test/greet.test.ts", "reason": "See the test style." },
-    {
-      "path": ".github/workflows/ci.yml",
-      "reason": "Review continuous integration."
-    },
-    { "path": "AGENTS.md", "reason": "Read repository guidance." },
-    { "path": ".gitignore", "reason": "Check ignored files." }
+    { "path": "AGENTS.md", "reason": "Read repository guidance." }
   ],
   "firstTasks": [
     { "findingId": "AIR-M1", "text": "Keep the agent instructions focused." }

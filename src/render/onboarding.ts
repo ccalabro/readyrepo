@@ -19,12 +19,35 @@ export interface GenerationRecord {
 
 type Citation = { path: string; line?: number | undefined };
 
+function signalRank(signal: string): number {
+  if (signal.startsWith("dependency or SDK reference")) return 0;
+  if (signal.startsWith("environment variable")) return 1;
+  return 2;
+}
+
+function isStrongServiceSignal(signal: string): boolean {
+  return signalRank(signal) < 2;
+}
+
+function isSpecificAwsService(name: string): boolean {
+  const normalized = name.toLowerCase();
+  return (
+    normalized !== "aws" &&
+    (normalized.includes("aws") || normalized.startsWith("amazon "))
+  );
+}
+
 function citations(sources: Citation[]): string {
-  return sources
+  const visible = sources.slice(0, 3);
+  const references = visible
     .map(
       (source) => `\`${source.path}${source.line ? `:${source.line}` : ""}\``,
     )
     .join(", ");
+  const omitted = sources.length - visible.length;
+  return omitted > 0
+    ? `${references} (+${omitted} more locations)`
+    : references;
 }
 
 function claim(text: string, sources: Citation[]): string {
@@ -35,7 +58,7 @@ export function renderOnboardingDocs(
   content: OnboardingContent,
   setupCommands: string[],
   graph: RepositoryGraph,
-  selection: DocumentationSelection,
+  _selection: DocumentationSelection,
   record: GenerationRecord,
 ): Map<string, string> {
   const diagram = renderRepositoryModuleDiagram(graph);
@@ -54,19 +77,12 @@ export function renderOnboardingDocs(
         `| ${component.name} | \`${component.path}\` | ${component.responsibility} |`,
     ),
     "",
-    "## Module diagram",
+    "## System map",
+    "Grouped by architectural layer. Arrows summarize resolved local imports. HTTP API arrows are heuristics, not verified runtime calls. Counts are distinct module links.",
     "",
     "```mermaid",
     diagram,
     "```",
-    "",
-    "## Files included in the documentation context",
-    ...(selection.files.length
-      ? selection.files.map(
-          ({ path }) =>
-            `- \`${path}\`${selection.truncatedPaths.includes(path) ? " (truncated)" : ""}`,
-        )
-      : ["- No repository files were selected."]),
     "",
     "## Main flows",
   ];
@@ -84,13 +100,34 @@ export function renderOnboardingDocs(
       service,
     ]),
   );
-  if (!graph.serviceCandidates.length)
+  const strongServices = graph.serviceCandidates.filter((service) =>
+    service.evidence.some((item) => isStrongServiceSignal(item.signal)),
+  );
+  const suppressGenericAws = strongServices.some((service) =>
+    isSpecificAwsService(service.name),
+  );
+  const listedServices = strongServices.filter(
+    (service) => !(suppressGenericAws && service.name.toLowerCase() === "aws"),
+  );
+  const proseOnly = graph.serviceCandidates.filter(
+    (service) =>
+      !service.evidence.some((item) => isStrongServiceSignal(item.signal)),
+  );
+  if (!listedServices.length && !proseOnly.length)
     architecture.push(
       "- No external service references were detected in the supplied repository files.",
     );
-  for (const service of graph.serviceCandidates) {
+  for (const service of listedServices) {
     const details = modelServices.get(service.name.toLowerCase());
-    const evidence = service.evidence.map(({ path, line }) => ({ path, line }));
+    const evidence = service.evidence
+      .filter((item) => isStrongServiceSignal(item.signal))
+      .sort(
+        (a, b) =>
+          signalRank(a.signal) - signalRank(b.signal) ||
+          a.path.localeCompare(b.path) ||
+          a.line - b.line,
+      )
+      .map(({ path, line }) => ({ path, line }));
     const evidenceText = evidence.length
       ? citations(evidence)
       : "no retained file evidence";
@@ -98,6 +135,10 @@ export function renderOnboardingDocs(
       `- **${service.name}** — candidate; confirm whether this integration is active. Evidence: ${evidenceText}.${details ? ` ${claim(details.description, details.sources)}${details.envVars.length ? ` Environment variables: ${details.envVars.map((name) => `\`${name}\``).join(", ")}.` : ""}` : ""}`,
     );
   }
+  if (proseOnly.length)
+    architecture.push(
+      `- Mentioned in prose only: ${proseOnly.map((service) => service.name).join(", ")}.`,
+    );
   architecture.push(
     "",
     "## What this document doesn't know",
@@ -112,7 +153,7 @@ export function renderOnboardingDocs(
     "Audience: new engineer or coding agent joining this repository.",
     "",
     "## How to use this guide",
-    "Start with the verified setup commands, then follow the reading path to understand the system. Use the first tasks as small, evidence-backed ways to get oriented; verify each step against the current repository state.",
+    "Start with the verified setup commands, then follow the short reading path. Suggested fixes are scanner findings, not the orientation path; verify each step against the current repository state.",
     "",
     "## Setup commands",
     ...(setupCommands.length
@@ -120,16 +161,14 @@ export function renderOnboardingDocs(
       : ["- No setup command could be verified from the project files."]),
     "",
     "## Reading path",
-    ...content.readingPath.map(
-      (item, index) => `${index + 1}. \`${item.path}\` — ${item.reason}`,
-    ),
+    ...content.readingPath
+      .slice(0, 6)
+      .map((item, index) => `${index + 1}. \`${item.path}\` — ${item.reason}`),
     "",
-    "## First small tasks",
+    "## Suggested fixes",
     ...(content.firstTasks.length
       ? content.firstTasks.map((task) => `- ${task.text} (${task.findingId})`)
-      : [
-          "- Review the current findings and choose a small verified improvement.",
-        ]),
+      : ["- No finding-backed fix was supplied."]),
     "",
     "## Who to ask",
     "[Human: add the repository owner or team contact.]",

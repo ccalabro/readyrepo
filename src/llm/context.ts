@@ -7,6 +7,7 @@ const maxGenerationFiles = 32;
 const maxGenerationFileChars = 6_000;
 const maxCoverageFileChars = 4_000;
 const maxServiceEvidenceFileChars = 2_500;
+const maxToolingExcerptChars = 800;
 const maxPriorityServiceFiles = 4;
 const truncationNote = "\n[truncated for provider context]";
 
@@ -121,6 +122,18 @@ export function selectContextFiles(
   return selected;
 }
 
+function isReviewOrAgentTooling(path: string): boolean {
+  const normalized = path.toLowerCase();
+  const name = normalized.split("/").at(-1) ?? normalized;
+  return (
+    /^(?:\.claude|\.codex|\.cursor|\.specify|specs\/archive)\//.test(
+      normalized,
+    ) ||
+    name === ".coderabbit.yaml" ||
+    name === ".coderabbit.yml"
+  );
+}
+
 function isReadme(path: string): boolean {
   return /^readme(?:\.[^/]*)?$/i.test(path.split("/").at(-1) ?? path);
 }
@@ -148,12 +161,12 @@ function documentationPriority(
   graph: RepositoryGraph,
 ): number {
   if (citedPaths.has(path)) return 130;
+  if (isReviewOrAgentTooling(path)) return 0;
   const normalized = path.toLowerCase();
   const name = normalized.split("/").at(-1) ?? normalized;
   // Prioritize relevant service evidence within its category, while letting
   // round-robin selection reserve room for docs, manifests, and source files.
   if (servicePaths.has(path)) return 125;
-  if (/^(?:\.claude|\.specify|specs\/archive)\//.test(normalized)) return 0;
   if (category === "docs") {
     if (linkedDocs.has(path)) return 115;
     if (["agents.md", "claude.md", "gemini.md"].includes(name)) return 110;
@@ -217,6 +230,8 @@ function priorityServicePaths(graph: RepositoryGraph): Set<string> {
         // Documentation can mention services as examples. Keep those candidates
         // in the graph summary, but only source/config/manifest evidence should
         // move a full file to the front of the provider context.
+        if (isReviewOrAgentTooling(item.path))
+          return { path: item.path, strength: 0 };
         const eligible = ["source", "manifest", "config"].includes(
           category ?? "",
         );
@@ -303,7 +318,10 @@ export function selectDocumentationContext(
     "source",
   ];
   const coverage = coverageCategories.flatMap((category) => {
-    const candidate = candidates.find((item) => item.category === category);
+    const candidate = candidates.find(
+      (item) =>
+        item.category === category && !isReviewOrAgentTooling(item.file.path),
+    );
     return candidate ? [candidate] : [];
   });
   const coveragePaths = new Set(coverage.map(({ file }) => file.path));
@@ -344,11 +362,13 @@ export function selectDocumentationContext(
     if (unlinkedReadme && unlinkedReadmeCount >= 2) continue;
     const currentCount = categories[category];
     let low = 1;
-    const fileCharLimit = servicePaths.has(file.path)
-      ? maxServiceEvidenceFileChars
-      : coveragePaths.has(file.path)
-        ? maxCoverageFileChars
-        : maxGenerationFileChars;
+    const fileCharLimit = isReviewOrAgentTooling(file.path)
+      ? maxToolingExcerptChars
+      : servicePaths.has(file.path)
+        ? maxServiceEvidenceFileChars
+        : coveragePaths.has(file.path)
+          ? maxCoverageFileChars
+          : maxGenerationFileChars;
     let high = Math.min(
       file.content.length,
       fileCharLimit - truncationNote.length,

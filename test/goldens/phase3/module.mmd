@@ -1,4 +1,4 @@
-flowchart TD
-  m0["src"]
-  m1["src/core"]
-  m0 --> m1
+flowchart LR
+  l0["Application core (core)"]
+  l1["Other modules (greet, index)"]
+  l1 -->|1 import links| l0

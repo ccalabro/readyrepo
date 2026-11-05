@@ -39,7 +39,7 @@ describe("Phase 3 structured response schemas", () => {
         },
       ],
       externalServices: [],
-      readingPath: Array.from({ length: 8 }, (_, index) => ({
+      readingPath: Array.from({ length: 4 }, (_, index) => ({
         path: `src/file${index}.ts`,
         reason: "Understand the module",
       })),
@@ -50,6 +50,15 @@ describe("Phase 3 structured response schemas", () => {
     expect(onboardingSchema.safeParse(data).success).toBe(true);
     expect(
       onboardingSchema.safeParse({ ...data, readingPath: [] }).success,
+    ).toBe(false);
+    expect(
+      onboardingSchema.safeParse({
+        ...data,
+        readingPath: Array.from({ length: 7 }, (_, index) => ({
+          path: `src/extra${index}.ts`,
+          reason: "Too long for a first reading path",
+        })),
+      }).success,
     ).toBe(false);
   });
 });

@@ -86,8 +86,8 @@ function createOnboardingSchema<TSource extends z.ZodTypeAny>(source: TSource) {
     ),
     readingPath: z
       .array(z.object({ path: z.string().min(1), reason: z.string().min(1) }))
-      .min(8)
-      .max(15),
+      .min(4)
+      .max(6),
     firstTasks: z.array(
       z.object({ findingId: z.string().min(1), text: z.string().min(1) }),
     ),

@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import {
   cp,
+  mkdir,
   mkdtemp,
   readdir,
   readFile,
@@ -260,6 +261,11 @@ describe("Phase 3 generation CLI", () => {
     );
     const before = await hashTree(target);
     const output = join(temporary ?? "", "docs-out");
+    await mkdir(join(output, "docs/onboarding"), { recursive: true });
+    await writeFile(
+      join(output, "docs/onboarding/FIRST_WEEK.md"),
+      "# stale first week\n",
+    );
     const code = await runCli(
       [
         "docs",

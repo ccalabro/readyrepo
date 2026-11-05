@@ -9,18 +9,15 @@ A small TypeScript service with a test runner. (`README.md:2`)
 |---|---|---|
 | Entry point | `src/index.ts` | Exports the service entry point. |
 
-## Module diagram
+## System map
+Grouped by architectural layer. Arrows summarize resolved local imports. HTTP API arrows are heuristics, not verified runtime calls. Counts are distinct module links.
 
 ```mermaid
-flowchart TD
-  m0["src"]
-  m1["src/core"]
-  m0 --> m1
+flowchart LR
+  l0["Application core (core)"]
+  l1["Other modules (greet, index)"]
+  l1 -->|1 import links| l0
 ```
-
-## Files included in the documentation context
-- `README.md`
-- `src/index.ts`
 
 ## Main flows
 
