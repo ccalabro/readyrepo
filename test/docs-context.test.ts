@@ -171,7 +171,7 @@ describe("documentation context selection", () => {
     expect(prompt).toContain("candidate");
   });
 
-  it("does not include service evidence from files omitted from provider input", () => {
+  it("keeps service evidence from the bounded repository graph outside the reading pack", () => {
     const readme = file("README.md", "# Project\nStart here.\n");
     const agentSkill = file(
       ".claude/skills/setup.md",
@@ -181,8 +181,24 @@ describe("documentation context selection", () => {
     const graph = buildRepositoryGraph(files);
     const prompt = buildOnboardingPrompt([readme], [], false, graph);
 
-    expect(prompt).not.toContain(".claude/skills/setup.md");
-    expect(prompt).not.toContain("AWS");
+    expect(prompt).toContain(".claude/skills/setup.md");
+    expect(prompt).toContain("AWS");
+  });
+
+  it("includes workflow and review-tooling files in the bounded repository map", () => {
+    const readme = file("README.md", "# Project\nStart here.\n");
+    const files = [
+      readme,
+      file(".github/workflows/checks.yml", "uses: actions/setup-node\n"),
+      file(".coderabbit.yaml", "reviews:\n  path_instructions: []\n"),
+    ];
+    const graph = buildRepositoryGraph(files);
+    const prompt = buildOnboardingPrompt([readme], [], false, graph);
+
+    expect(prompt).toContain(".github/workflows/checks.yml");
+    expect(prompt).toContain(".coderabbit.yaml");
+    expect(prompt).toContain("README.md");
+    expect(prompt.length).toBeLessThanOrEqual(maxGenerationPromptChars);
   });
 
   it("reserves source and manifest context when many cited docs compete for space", () => {
@@ -370,7 +386,7 @@ describe("documentation context selection", () => {
     expect(selection.files.map(({ path }) => path)).toContain("src/b.ts");
   });
 
-  it("builds the API prompt from the reading pack and omits review tooling", () => {
+  it("summarizes review tooling without adding it to the reading pack bodies", () => {
     const files = [
       file("README.md", "# Project\n"),
       file("handler.py", "def handle():\n    pass\n"),
@@ -381,7 +397,8 @@ describe("documentation context selection", () => {
     const prompt = buildOnboardingPrompt(pack.files, [], false, graph);
 
     expect(prompt).toContain("README.md");
-    expect(prompt).not.toContain(".coderabbit.yaml");
+    expect(prompt).toContain(".coderabbit.yaml");
+    expect(prompt).not.toContain('"content":"reviews:\\n  auto: true\\n"');
   });
 
   it("shortens the spec before the runtime entry and the root guide last", () => {

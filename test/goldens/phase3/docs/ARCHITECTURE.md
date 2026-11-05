@@ -9,16 +9,6 @@ A small TypeScript service with a test runner. (`README.md:2`)
 |---|---|---|
 | Entry point | `src/index.ts` | Exports the service entry point. |
 
-## System map
-Grouped by architectural layer. Arrows summarize resolved local imports. HTTP API arrows are heuristics, not verified runtime calls. Counts are distinct module links.
-
-```mermaid
-flowchart LR
-  l0["Application core (core)"]
-  l1["Other modules (greet, index)"]
-  l1 -->|1 import links| l0
-```
-
 ## Main flows
 
 ### Run tests

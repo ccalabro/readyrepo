@@ -670,8 +670,9 @@ async function writeGeneration(
     }
   }
   await writeFile(resolve(out, "GENERATED.md"), manifest);
-  if (folder === "docs/onboarding")
+  if (folder === "docs/onboarding") {
     await rm(resolve(destination, "FIRST_WEEK.md"), { force: true });
+  }
   return 0;
 }
 
@@ -773,11 +774,6 @@ async function runAgentPrompt(
   );
   const graph = buildRepositoryGraph(selected.files);
   const pack = selectReadingPack(selected.files, graph);
-  const prompt = renderAgentPrompt({
-    repositoryPath: target,
-    pack,
-    findingIds: scanned.document.findings.map(({ id }) => id),
-  });
   const out = resolve(
     cwd,
     options.out ??
@@ -793,6 +789,11 @@ async function runAgentPrompt(
     return 0;
   }
   await mkdir(resolve(destination, ".."), { recursive: true });
+  const prompt = renderAgentPrompt({
+    repositoryPath: target,
+    pack,
+    findings: scanned.document.findings,
+  });
   await writeFile(destination, prompt);
   io.stdout("readyrepo docs wrote 1 file(s) under docs/onboarding/.\n");
   return 0;
@@ -1283,7 +1284,7 @@ export async function runCli(
     });
   program
     .command("docs")
-    .description("Generate citation-checked onboarding documentation")
+    .description("Prepare onboarding docs through a provider or coding agent")
     .argument("<target>", "repository path")
     .addOption(
       new Option(

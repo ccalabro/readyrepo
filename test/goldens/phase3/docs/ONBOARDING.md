@@ -18,6 +18,16 @@ Start with the verified setup commands, then follow the short reading path. Sugg
 5. `test/greet.test.ts` — See the test style.
 6. `AGENTS.md` — Read repository guidance.
 
+## Architecture map
+Grouped by architectural layer. Arrows summarize resolved local imports. HTTP API arrows are heuristics, not verified runtime calls. Counts are distinct module links.
+
+```mermaid
+flowchart LR
+  l0["Application core (core)"]
+  l1["Other modules (greet, index)"]
+  l1 -->|1 import links| l0
+```
+
 ## Suggested fixes
 - Keep the agent instructions focused. (AIR-M1)
 

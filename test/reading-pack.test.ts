@@ -117,6 +117,30 @@ describe("reading pack", () => {
     expect(selected.missingSpec).toBe(false);
   });
 
+  it("does not select an archived linked spec as the fallback", () => {
+    const selected = packFor([
+      file(
+        "README.md",
+        "See [getting started](specs/archive/getting-started/spec.md).\n",
+      ),
+      file("specs/archive/getting-started/spec.md", "# Archived\n"),
+    ]);
+
+    expect(selected.files.some((item) => item.role === "spec")).toBe(false);
+    expect(selected.missingSpec).toBe(true);
+  });
+
+  it("does not select a linked source file as an architecture document", () => {
+    const selected = packFor([
+      file("README.md", "See [architecture](src/architecture.ts).\n"),
+      file("src/main.ts", "export function main() {}\n"),
+      file("src/architecture.ts", "export const architecture = true;\n"),
+    ]);
+
+    expect(selected.files.some((item) => item.role === "spec")).toBe(false);
+    expect(selected.missingSpec).toBe(true);
+  });
+
   it("uses the first ADR when no spec or architecture document exists", () => {
     const selected = packFor([
       file("docs/adr/0002-later.md", "# Later\n"),

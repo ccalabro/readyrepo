@@ -70,6 +70,14 @@ function isArchitectureDoc(path: string): boolean {
   return /architecture|getting-started|getting_started/i.test(path);
 }
 
+function isMarkdownDocument(path: string): boolean {
+  return /\.(?:md|mdx|rst|adoc)$/i.test(path);
+}
+
+function isArchivedPath(path: string): boolean {
+  return path.split("/").some((segment) => segment.toLowerCase() === "archive");
+}
+
 function isAdr(path: string): boolean {
   return /^docs\/adr\/[^/]+\.md$/i.test(path);
 }
@@ -153,6 +161,8 @@ export function selectReadingPack(
     .find(
       (file): file is SendableFile =>
         file !== undefined &&
+        isMarkdownDocument(file.path) &&
+        !isArchivedPath(file.path) &&
         isArchitectureDoc(file.path) &&
         !seated.has(file.path),
     );

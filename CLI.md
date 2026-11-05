@@ -106,18 +106,20 @@ Provider options:
 
 ### `docs <target>`
 
-Generate citation-checked `ARCHITECTURE.md` and `ONBOARDING.md` documents for a new engineer or coding agent. Architecture includes a local module diagram and detected external service candidates with evidence to review.
+Generate `ONBOARDING.md` and `ARCHITECTURE.md` for a new engineer or coding agent. The Mermaid map of the repository's local modules is in onboarding.
 
 ```sh
 readyrepo docs ./service --via api --provider openai --model <model-id> --dry-run
 readyrepo docs ./service --via agent --out ./readyrepo-out/service
 ```
 
-`--via api` drafts through one provider call. `--via agent` writes `docs/onboarding/AGENT_PROMPT.md` and does not call a provider or copy files into the target. A non-interactive run without `--via` exits without writing. In a terminal, readyrepo asks for the choice and any missing provider or model before scanning. The API path checks `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or `XAI_API_KEY` before scanning or sending.
+`--via api` creates both documents through one provider call. `--via agent` writes `docs/onboarding/AGENT_PROMPT.md` and does not call a provider or write into the target; the prompt asks a coding agent to draft the same two files in its own workspace, with the Mermaid map in `ONBOARDING.md`. It includes each finding's ID, title, severity, and safe evidence references. A non-interactive run without `--via` exits without writing. In a terminal, readyrepo asks for the choice and any missing provider or model before scanning. The API path checks `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or `XAI_API_KEY` before scanning or sending.
 
 Both paths use one local reading pack: the root guide, docs entry, runtime entry, and one optional spec. The API call sends that pack whole. If it exceeds 32,000 characters, readyrepo shortens the spec, then the runtime entry, and the root guide last. Dry-run lists each pack role and whether the file is complete or truncated. It does not add CI, service, or review-tooling files. Add `--decisions` to request inferred decision records on the same API call. `--force` requires `--write`.
 
-Generated onboarding files are written under `docs/onboarding/` in the output directory. `ONBOARDING.md` explains its audience, how to use the guide, verified setup commands, a 4–6 file reading path, and finding-backed suggested fixes. `ARCHITECTURE.md` includes a maintained-file layer map. HTTP API arrows are heuristics. External services are listed only when a dependency, SDK, or environment variable supports them; prose-only names are collapsed. A previous `FIRST_WEEK.md` in the output directory is removed.
+Both paths produce the same pair of documents. `ONBOARDING.md` explains its audience, how to use the guide, verified setup commands, a 4–6 file reading path, a Mermaid module map, and finding-backed suggested fixes. The map groups maintained files by architectural layer. Arrows summarize resolved local imports; HTTP API arrows are heuristics. `ARCHITECTURE.md` summarizes cited components, main flows, and evidence-backed external service candidates. The agent path stores only the prompt in Readyrepo's output directory; the coding agent writes both drafts in its own workspace.
+
+For `--via agent`, Readyrepo stores only the prompt in its output directory; the coding agent creates the two drafts in its own workspace.
 
 ## Output directory
 

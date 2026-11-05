@@ -8,29 +8,32 @@ import { providerOnboardingSchema } from "./schemas.js";
 
 const truncationNote = "\n[truncated for provider context]";
 const shortenOrder: ReadingRole[] = ["spec", "runtime-entry", "root-guide"];
+const graphFileLimit = 60;
+const graphEdgeLimit = 80;
+const graphServiceLimit = 16;
+const graphEvidenceLimit = 2;
 
-function compactGraphSummary(
-  files: SendableFile[],
-  graph: RepositoryGraph,
-): string {
-  const selectedPaths = new Set(files.map(({ path }) => path));
+function compactGraphSummary(graph: RepositoryGraph): string {
+  const graphPaths = new Set(graph.files.map(({ path }) => path));
+  const summaryFiles = graph.files.slice(0, graphFileLimit);
+  const summaryPaths = new Set(summaryFiles.map(({ path }) => path));
+  const services = graph.serviceCandidates
+    .slice()
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .slice(0, graphServiceLimit);
   return JSON.stringify({
-    files: graph.files
-      .filter(({ path }) => selectedPaths.has(path))
-      .map(({ path, category, title, headings }) => ({
-        path,
-        category,
-        ...(title ? { title } : {}),
-        headings: headings.slice(0, 8),
-      })),
+    files: summaryFiles.map(({ path, category, title, headings }) => ({
+      path,
+      category,
+      ...(title ? { title: title.slice(0, 160) } : {}),
+      headings: headings.slice(0, 4).map((heading) => heading.slice(0, 120)),
+    })),
     edges: graph.edges
-      .filter(
-        ({ from, to }) => selectedPaths.has(from) && selectedPaths.has(to),
-      )
-      .slice(0, 40),
-    serviceCandidates: graph.serviceCandidates.flatMap((candidate) => {
+      .filter(({ from, to }) => summaryPaths.has(from) && summaryPaths.has(to))
+      .slice(0, graphEdgeLimit),
+    serviceCandidates: services.flatMap((candidate) => {
       const evidence = candidate.evidence
-        .filter(({ path }) => selectedPaths.has(path))
+        .filter(({ path }) => graphPaths.has(path))
         .sort((a, b) => {
           const rank = (signal: string) =>
             signal.startsWith("dependency or SDK reference")
@@ -48,10 +51,14 @@ function compactGraphSummary(
       return {
         name: candidate.name,
         status: "candidate; verify whether this integration is active",
-        evidence: evidence.slice(0, 1),
-        additionalEvidence: Math.max(0, evidence.length - 1),
+        evidence: evidence.slice(0, graphEvidenceLimit),
+        additionalEvidence: Math.max(0, evidence.length - graphEvidenceLimit),
       };
     }),
+    omitted: {
+      files: Math.max(0, graph.files.length - summaryFiles.length),
+      services: Math.max(0, graph.serviceCandidates.length - graphServiceLimit),
+    },
   });
 }
 
@@ -70,7 +77,7 @@ export function buildOnboardingPrompt(
       ? "Return 3–6 inferred decision records, each with at least two cited files. Mark no decision as certain."
       : "Return an empty decisions array.",
     `Findings: ${JSON.stringify(findings.map(({ id, title, severity }) => ({ id, title, severity })))}`,
-    `Repository map: ${compactGraphSummary(files, graph)}`,
+    `Repository map: ${compactGraphSummary(graph)}`,
     `Repository files: ${JSON.stringify(files)}`,
   ].join("\n\n");
 }

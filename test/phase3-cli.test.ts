@@ -266,6 +266,10 @@ describe("Phase 3 generation CLI", () => {
       join(output, "docs/onboarding/FIRST_WEEK.md"),
       "# stale first week\n",
     );
+    await writeFile(
+      join(output, "docs/onboarding/ARCHITECTURE.md"),
+      "# stale architecture\n",
+    );
     const code = await runCli(
       [
         "docs",
@@ -286,16 +290,17 @@ describe("Phase 3 generation CLI", () => {
       dependenciesFor("onboarding"),
     );
     expect(code).toBe(0);
-    const architecture = await readFile(
-      join(output, "docs/onboarding/ARCHITECTURE.md"),
-      "utf8",
-    );
-    expect(architecture).toContain("README.md:2");
-    expect(architecture).toContain("```mermaid");
     const onboarding = await readFile(
       join(output, "docs/onboarding/ONBOARDING.md"),
       "utf8",
     );
+    expect(onboarding).toContain("```mermaid");
+    const architecture = await readFile(
+      join(output, "docs/onboarding/ARCHITECTURE.md"),
+      "utf8",
+    );
+    expect(architecture).toContain("# Architecture");
+    expect(architecture).not.toContain("stale architecture");
     expect(onboarding).toContain("new engineer or coding agent");
     expect(onboarding).toContain("AIR-M1");
     await expect(
@@ -384,11 +389,10 @@ describe("Phase 3 generation CLI", () => {
       ),
     ).toBe(0);
     const docsText = await readFile(
-      join(docsOut, "docs/onboarding/ARCHITECTURE.md"),
+      join(docsOut, "docs/onboarding/ONBOARDING.md"),
       "utf8",
     );
     expect(docsText).not.toContain(fake);
-    expect(docsText).toContain("<redacted: matches github-token>");
     expect(await hashTree(target)).toBe(before);
   });
 
@@ -517,6 +521,11 @@ describe("Phase 3 generation CLI", () => {
     );
     expect(prompt).toContain(target);
     expect(prompt).toContain("Claude Code");
+    expect(prompt).toContain("ONBOARDING.md");
+    expect(prompt).not.toContain("ARCHITECTURE.html");
+    await expect(
+      stat(join(output, "docs/onboarding/diagram-design")),
+    ).rejects.toThrow();
     expect(prompt).not.toContain("Use strict TypeScript and ESM.");
     expect(createProvider).not.toHaveBeenCalled();
     expect(await hashTree(target)).toBe(before);

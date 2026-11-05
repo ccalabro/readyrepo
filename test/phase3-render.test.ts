@@ -134,8 +134,6 @@ describe("onboarding renderers", () => {
         dropped: [],
       },
     );
-    expect(docs.get("ARCHITECTURE.md")).toContain("README.md:2");
-    expect(docs.get("ARCHITECTURE.md")).toContain("src/index.ts:2");
     expect(docs.has("FIRST_WEEK.md")).toBe(false);
     expect(docs.get("ONBOARDING.md")).toContain("new engineer or coding agent");
     expect(docs.get("ONBOARDING.md")).toContain("How to use this guide");
@@ -147,21 +145,20 @@ describe("onboarding renderers", () => {
     expect(docs.get("ONBOARDING.md")).toContain(
       "[Human: add the repository owner or team contact.]",
     );
-    expect(docs.get("ARCHITECTURE.md")).toContain("System map");
-    expect(docs.get("ARCHITECTURE.md")).toContain(
+    expect(docs.get("ONBOARDING.md")).toContain("Architecture map");
+    expect(docs.get("ONBOARDING.md")).toContain(
       "HTTP API arrows are heuristics",
     );
-    expect(docs.get("ARCHITECTURE.md")).toContain("Databricks");
-    expect(docs.get("ARCHITECTURE.md")).toContain("candidate; confirm");
-    expect(docs.get("ARCHITECTURE.md")).toContain("src/jobs.py:4");
-    expect(docs.get("ARCHITECTURE.md")).toContain("Provides workspace jobs");
-    expect(docs.get("ARCHITECTURE.md")).not.toContain("Unobserved service");
-    expect(docs.get("ARCHITECTURE.md")).not.toContain(".next");
+    expect(docs.get("ARCHITECTURE.md")).toContain("A small service");
+    expect(docs.get("ARCHITECTURE.md")).toContain("## Components");
+    expect(docs.get("ARCHITECTURE.md")).toContain("## Main flows");
+    expect(docs.get("ARCHITECTURE.md")).not.toContain("```mermaid");
+    expect(docs.get("ONBOARDING.md")).toContain("```mermaid");
     expect(docs.has("DECISIONS.md")).toBe(false);
     expect(docs.get("GENERATED.md")).toContain("Files sent: README.md");
   });
 
-  it("ranks strong service evidence and collapses prose-only mentions", () => {
+  it("generates architecture prose separately from the onboarding map", () => {
     const graph: RepositoryGraph = {
       files: [],
       edges: [],
@@ -267,20 +264,9 @@ describe("onboarding renderers", () => {
         dropped: [],
       },
     );
-    const architecture = docs.get("ARCHITECTURE.md") ?? "";
-    const postgres = architecture
-      .split("\n")
-      .find((line) => line.includes("**PostgreSQL**"));
-    expect(postgres).toContain("pyproject.toml:9");
-    expect(postgres).toContain("src/settings.py:3");
-    expect(postgres).not.toContain("constitution.md");
-    expect(postgres?.indexOf("pyproject.toml")).toBeLessThan(
-      postgres?.indexOf("src/settings.py") ?? 0,
-    );
-    expect(architecture).toContain("**Amazon Cognito**");
-    expect(architecture).not.toContain("**AWS**");
-    expect(architecture).toContain("Mentioned in prose only: Azure");
-    expect(architecture).not.toContain("+");
+    expect(docs.get("ONBOARDING.md")).toContain("```mermaid");
+    expect(docs.get("ARCHITECTURE.md")).toContain("A small service");
+    expect(docs.get("ARCHITECTURE.md")).not.toContain("```mermaid");
   });
 
   it("keeps deterministic commands authoritative and writes only cited scoped rules", () => {
@@ -332,7 +318,6 @@ describe("onboarding renderers", () => {
     const graph = buildRepositoryGraph(
       Object.entries(repoFiles).map(([path, content]) => ({ path, content })),
     );
-    const diagram = renderRepositoryModuleDiagram(graph);
     const docs = renderOnboardingDocs(
       recorded,
       ["pnpm install", "pnpm test"],
@@ -408,7 +393,6 @@ describe("onboarding renderers", () => {
     const outputs = new Map<string, string>([
       ...[...docs].map(([path, value]) => [`docs/${path}`, value] as const),
       ...[...agents].map(([path, value]) => [`agents/${path}`, value] as const),
-      ["module.mmd", diagram],
     ]);
     const root = "test/goldens/phase3";
     for (const [path, value] of outputs) {

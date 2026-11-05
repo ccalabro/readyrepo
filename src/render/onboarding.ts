@@ -19,24 +19,6 @@ export interface GenerationRecord {
 
 type Citation = { path: string; line?: number | undefined };
 
-function signalRank(signal: string): number {
-  if (signal.startsWith("dependency or SDK reference")) return 0;
-  if (signal.startsWith("environment variable")) return 1;
-  return 2;
-}
-
-function isStrongServiceSignal(signal: string): boolean {
-  return signalRank(signal) < 2;
-}
-
-function isSpecificAwsService(name: string): boolean {
-  const normalized = name.toLowerCase();
-  return (
-    normalized !== "aws" &&
-    (normalized.includes("aws") || normalized.startsWith("amazon "))
-  );
-}
-
 function citations(sources: Citation[]): string {
   const visible = sources.slice(0, 3);
   const references = visible
@@ -52,6 +34,16 @@ function citations(sources: Citation[]): string {
 
 function claim(text: string, sources: Citation[]): string {
   return `${text} (${citations(sources)})`;
+}
+
+function signalRank(signal: string): number {
+  if (signal.startsWith("dependency or SDK reference")) return 0;
+  if (signal.startsWith("environment variable")) return 1;
+  return 2;
+}
+
+function isStrongServiceSignal(signal: string): boolean {
+  return signalRank(signal) < 2;
 }
 
 export function renderOnboardingDocs(
@@ -77,13 +69,6 @@ export function renderOnboardingDocs(
         `| ${component.name} | \`${component.path}\` | ${component.responsibility} |`,
     ),
     "",
-    "## System map",
-    "Grouped by architectural layer. Arrows summarize resolved local imports. HTTP API arrows are heuristics, not verified runtime calls. Counts are distinct module links.",
-    "",
-    "```mermaid",
-    diagram,
-    "```",
-    "",
     "## Main flows",
   ];
   for (const flow of content.flows) {
@@ -103,21 +88,11 @@ export function renderOnboardingDocs(
   const strongServices = graph.serviceCandidates.filter((service) =>
     service.evidence.some((item) => isStrongServiceSignal(item.signal)),
   );
-  const suppressGenericAws = strongServices.some((service) =>
-    isSpecificAwsService(service.name),
-  );
-  const listedServices = strongServices.filter(
-    (service) => !(suppressGenericAws && service.name.toLowerCase() === "aws"),
-  );
-  const proseOnly = graph.serviceCandidates.filter(
-    (service) =>
-      !service.evidence.some((item) => isStrongServiceSignal(item.signal)),
-  );
-  if (!listedServices.length && !proseOnly.length)
+  if (!strongServices.length)
     architecture.push(
       "- No external service references were detected in the supplied repository files.",
     );
-  for (const service of listedServices) {
+  for (const service of strongServices) {
     const details = modelServices.get(service.name.toLowerCase());
     const evidence = service.evidence
       .filter((item) => isStrongServiceSignal(item.signal))
@@ -128,17 +103,10 @@ export function renderOnboardingDocs(
           a.line - b.line,
       )
       .map(({ path, line }) => ({ path, line }));
-    const evidenceText = evidence.length
-      ? citations(evidence)
-      : "no retained file evidence";
     architecture.push(
-      `- **${service.name}** — candidate; confirm whether this integration is active. Evidence: ${evidenceText}.${details ? ` ${claim(details.description, details.sources)}${details.envVars.length ? ` Environment variables: ${details.envVars.map((name) => `\`${name}\``).join(", ")}.` : ""}` : ""}`,
+      `- **${service.name}** — candidate; confirm whether this integration is active. Evidence: ${citations(evidence)}.${details ? ` ${claim(details.description, details.sources)}${details.envVars.length ? ` Environment variables: ${details.envVars.map((name) => `\`${name}\``).join(", ")}.` : ""}` : ""}`,
     );
   }
-  if (proseOnly.length)
-    architecture.push(
-      `- Mentioned in prose only: ${proseOnly.map((service) => service.name).join(", ")}.`,
-    );
   architecture.push(
     "",
     "## What this document doesn't know",
@@ -164,6 +132,13 @@ export function renderOnboardingDocs(
     ...content.readingPath
       .slice(0, 6)
       .map((item, index) => `${index + 1}. \`${item.path}\` — ${item.reason}`),
+    "",
+    "## Architecture map",
+    "Grouped by architectural layer. Arrows summarize resolved local imports. HTTP API arrows are heuristics, not verified runtime calls. Counts are distinct module links.",
+    "",
+    "```mermaid",
+    diagram,
+    "```",
     "",
     "## Suggested fixes",
     ...(content.firstTasks.length
