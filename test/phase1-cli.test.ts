@@ -97,6 +97,9 @@ describe("Phase 1 CLI", () => {
     );
     expect(labelsPresent).toBe(true);
     if (!labelsPresent) return;
+    const exactCommitNote = "The scanner compares the supplied commit exactly.";
+    expect(helpText).toContain(exactCommitNote);
+    expect(reference).toContain(exactCommitNote);
 
     const between = (text: string, start: string, end: string): string => {
       const startIndex = text.indexOf(start) + start.length;

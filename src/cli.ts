@@ -1324,6 +1324,7 @@ export async function runCli(
         "Use .json for JSON; other extensions are parsed as YAML.",
         "Target paths are resolved relative to the directory containing the targets file.",
         "The commit value is illustrative; replace it with the target repository's HEAD commit at scan time.",
+        "The scanner compares the supplied commit exactly.",
         "",
       ].join("\n"),
     )

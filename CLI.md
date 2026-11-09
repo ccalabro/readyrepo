@@ -87,7 +87,7 @@ targets:
 
 Path behavior:
 
-Use `.json` for JSON; other extensions are parsed as YAML. Target paths are resolved relative to the directory containing the targets file. The commit value is illustrative; replace it with the target repository's `HEAD` commit at the time you run the scan.
+Use `.json` for JSON; other extensions are parsed as YAML. Target paths are resolved relative to the directory containing the targets file. The commit value is illustrative; replace it with the target repository's `HEAD` commit at the time you run the scan. The scanner compares the supplied commit exactly.
 
 Options:
 
