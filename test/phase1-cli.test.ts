@@ -20,6 +20,7 @@ import {
   crossRepoDocumentSchema,
   indexSchema,
 } from "../src/findings/schema.js";
+import { parseTargetsFile } from "../src/targets.js";
 
 const require = createRequire(import.meta.url);
 const fixture = resolve("test/fixtures/py-strong");
@@ -75,6 +76,96 @@ afterEach(async () => {
 });
 
 describe("Phase 1 CLI", () => {
+  it("shows matching parseable JSON and YAML targets in help and CLI.md", async () => {
+    const help: string[] = [];
+    expect(
+      await runCli(["scan", "--help"], {
+        stdout: (text) => help.push(text),
+        stderr: () => {},
+      }),
+    ).toBe(0);
+    const helpText = help.join("");
+    const reference = await readFile(resolve("CLI.md"), "utf8");
+    const jsonLabel = "JSON example (targets.json):";
+    const yamlLabel = "YAML example (targets.yml):";
+    const pathLabel = "Path behavior:";
+    const labelsPresent = [helpText, reference].every(
+      (text) =>
+        text.includes(jsonLabel) &&
+        text.includes(yamlLabel) &&
+        text.includes(pathLabel),
+    );
+    expect(labelsPresent).toBe(true);
+    if (!labelsPresent) return;
+
+    const between = (text: string, start: string, end: string): string => {
+      const startIndex = text.indexOf(start) + start.length;
+      const endIndex = text.indexOf(end, startIndex);
+      return text.slice(startIndex, endIndex).trim();
+    };
+    const fencedBlock = (text: string, label: string, language: string) => {
+      const labelIndex = text.indexOf(label) + label.length;
+      const fenceStart = text.indexOf(`\`\`\`${language}`, labelIndex);
+      const contentStart = text.indexOf("\n", fenceStart) + 1;
+      const fenceEnd = text.indexOf("```", contentStart);
+      return text.slice(contentStart, fenceEnd).trim();
+    };
+    const helpJson = between(helpText, jsonLabel, yamlLabel);
+    const helpYaml = between(helpText, yamlLabel, pathLabel);
+    const docsJson = fencedBlock(reference, jsonLabel, "json");
+    const docsYaml = fencedBlock(reference, yamlLabel, "yaml");
+    expect(helpJson).toBe(docsJson);
+    expect(helpYaml).toBe(docsYaml);
+    expect(docsJson).not.toBe("");
+    expect(docsYaml).not.toBe("");
+    if (!docsJson || !docsYaml) return;
+
+    temporary = await mkdtemp(join(tmpdir(), "readyrepo-target-examples-"));
+    const samples = [
+      ["help-targets.json", helpJson],
+      ["docs-targets.json", docsJson],
+      ["help-targets.yml", helpYaml],
+      ["docs-targets.yml", docsYaml],
+    ] as const;
+    await Promise.all(
+      samples.map(([file, contents]) =>
+        writeFile(join(temporary as string, file), contents),
+      ),
+    );
+    const selections = await Promise.all(
+      samples.map(([file]) =>
+        parseTargetsFile(join(temporary as string, file)),
+      ),
+    );
+    const [
+      helpJsonSelection,
+      docsJsonSelection,
+      helpYamlSelection,
+      docsYamlSelection,
+    ] = selections;
+    const expected = {
+      company: "acme",
+      multi: true,
+      targets: [
+        {
+          name: "api",
+          path: resolve(temporary, "../repos/acme-api"),
+          role: "api",
+          commit: "0123456789abcdef0123456789abcdef01234567",
+        },
+        {
+          name: "web",
+          path: resolve(temporary, "../repos/acme-web"),
+          role: "web",
+        },
+      ],
+    };
+    expect(helpJsonSelection).toEqual(expected);
+    expect(docsJsonSelection).toEqual(expected);
+    expect(helpYamlSelection).toEqual(expected);
+    expect(docsYamlSelection).toEqual(expected);
+  });
+
   it("writes findings, raw scanner JSON, notes, and verification outside the target", async () => {
     const target = await makeRepo();
     const output = join(dirname(target), "output");

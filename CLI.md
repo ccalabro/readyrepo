@@ -50,6 +50,45 @@ readyrepo scan ./service --format json,md,notes,verification --out /tmp/service-
 readyrepo scan --targets targets.yaml --out /tmp/company-report
 ```
 
+JSON example (targets.json):
+
+```json
+{
+  "company": "acme",
+  "targets": [
+    {
+      "name": "api",
+      "path": "../repos/acme-api",
+      "role": "api",
+      "commit": "0123456789abcdef0123456789abcdef01234567"
+    },
+    {
+      "name": "web",
+      "path": "../repos/acme-web",
+      "role": "web"
+    }
+  ]
+}
+```
+
+YAML example (targets.yml):
+
+```yaml
+company: acme
+targets:
+  - name: api
+    path: ../repos/acme-api
+    role: api
+    commit: 0123456789abcdef0123456789abcdef01234567
+  - name: web
+    path: ../repos/acme-web
+    role: web
+```
+
+Path behavior:
+
+Use `.json` for JSON; other extensions are parsed as YAML. Target paths are resolved relative to the directory containing the targets file. The commit value is illustrative; replace it with the target repository's `HEAD` commit at the time you run the scan.
+
 Options:
 
 | Option                 | Description                                                                                                              |
