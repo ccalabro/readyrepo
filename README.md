@@ -1,112 +1,135 @@
 # readyrepo
 
-Turn an AI coding readiness scan into findings people can verify and decisions a founder can act on. `readyrepo` wraps [harness-score](https://github.com/paladini/harness-score), then adds evidence, severity mapping, review outputs and a plain-language summary.
+Evidence-based AI coding readiness reports, agent instructions, onboarding documentation, and improvement plans for Git repositories.
+
+readyrepo runs [harness-score](https://github.com/paladini/harness-score) and turns its results into findings with evidence, severity, remediation, and effort estimates. It preserves harness-score's score; it does not calculate a separate readiness score.
 
 ![CI](https://github.com/ccalabro/readyrepo/actions/workflows/ci.yml/badge.svg) ![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)
 
-## How to use
+## What you can do
 
-### Install from npm
+| Command   | Purpose                                                                                                  | Delivery                                                                        |
+| --------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `scan`    | Assess one or several repositories; review evidence, suggested work order, and cross-repository gaps.    | Local reports; no provider call.                                                |
+| `explain` | Inspect one finding's observation, evidence, reproduction command, and remediation.                      | Terminal output from an existing report.                                        |
+| `agents`  | Draft concise `AGENTS.md` and `CLAUDE.md` with project commands, conventions, and boundaries.            | Deterministic local drafts, provider-assisted drafts, or a coding-agent prompt. |
+| `docs`    | Prepare `ONBOARDING.md` and `ARCHITECTURE.md`, with a Mermaid module map and cited architectural claims. | Provider-assisted documents or a coding-agent prompt.                           |
+| `plan`    | Turn current findings into an optional repository-specific 30/60/90-day work plan.                       | Provider-assisted plan or a coding-agent prompt.                                |
 
-After the package is published, install the command globally:
+Scans read files and limited Git metadata. They do not execute target code, run tests, install dependencies, or make provider calls. Generated documents and estimates need human review.
+
+## Get started
+
+Requires Node.js 20 or newer. The current changelog marks version 0.1.0 as unreleased. To use this checkout:
 
 ```sh
-npm install --global readyrepo
-readyrepo --version
+corepack pnpm install
+corepack pnpm build
+node dist/cli.js --help
+node dist/cli.js scan . --out /tmp/readyrepo-report --format json,md,verification
 ```
 
-To run it once without a global install, use `npx readyrepo@latest` instead of `readyrepo` in the commands below.
+The examples below use `readyrepo` as the executable name. From a checkout, substitute `node dist/cli.js`.
 
-### Scan a repository
+### Scan and inspect a finding
 
 ```sh
-readyrepo scan /path/to/your/repository \
-  --format json,md,verification \
+readyrepo scan /path/to/service \
+  --format json,md,notes,verification \
+  --out /tmp/readyrepo-report
+
+readyrepo explain AIR-M1 --out /tmp/readyrepo-report/service/scan-output
+```
+
+Replace `AIR-M1` with an ID from your report. Open `/tmp/readyrepo-report/service/scan-output/summary.md` for the suggested work order and `findings.json` for the detailed evidence. The target directory's basename supplies `service` here.
+
+### Draft agent instructions locally
+
+```sh
+readyrepo agents /path/to/service --no-llm --out /tmp/readyrepo-report
+```
+
+Drafts appear in `/tmp/readyrepo-report/service/agents/`. They use repository facts and make no provider call. Keep agent files short: concrete commands, conventions, and boundaries are more useful than a generic directory tour. Review drafts before adopting them.
+
+### Prepare onboarding and architecture docs
+
+```sh
+# Write a prompt for a coding agent with access to the repository.
+readyrepo docs /path/to/service --via agent --out /tmp/readyrepo-docs
+
+# Preview a provider request without sending it.
+readyrepo docs /path/to/service --via api \
+  --provider openai --model YOUR_MODEL_ID --dry-run \
+  --out /tmp/readyrepo-docs
+```
+
+The prompt is `/tmp/readyrepo-docs/docs/onboarding/AGENT_PROMPT.md`. It provides reading paths and finding references; the coding agent reads the repository and drafts documents in its own workspace. API mode instead generates the documents under `/tmp/readyrepo-docs/docs/onboarding/`. Repeat without `--dry-run` to generate them, after setting the matching provider key.
+
+Onboarding includes verified setup commands, a reading path, a local module map, and finding-backed fixes. Architecture describes components, flows, and evidence-backed external service candidates. `--decisions` requests inferred decision records in API mode.
+
+### Generate an improvement plan
+
+```sh
+readyrepo plan /path/to/service --via agent --out /tmp/readyrepo-report
+
+readyrepo plan /path/to/service --via api \
+  --provider openai --model YOUR_MODEL_ID --dry-run \
   --out /tmp/readyrepo-report
 ```
 
-The scan reads repository files and Git metadata. It does not run the repository's code or tests, install dependencies, or make network requests. Keeping `--out` outside the target leaves the repository unchanged.
+Outputs go under `/tmp/readyrepo-report/service/work-plan/`. The API plan uses current findings plus selected cited files, manifests, and CI configuration. It scans again rather than loading a previous report. The standard scan summary already provides a deterministic, effort-aware work order; the AI timeline is optional.
 
-### Review the results
+## Understand the reports
 
-Open `/tmp/readyrepo-report/summary.md` for the main decisions. Use `findings.json` as the detailed source of truth; `verification.md` and `notes.txt` provide evidence for review. To inspect one finding, use its ID from `findings.json`:
+| File                     | What it contains                                                                                              |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| `findings.json`          | Structured findings with severity, evidence, reproduction steps, remediation, and estimates. Requires `json`. |
+| `summary.md`             | Plain-language assessment, grouped work order, and quick wins. Requires `md`.                                 |
+| `notes.txt`              | Review notes. Requires `notes`.                                                                               |
+| `verification.md`        | Evidence rows for review and reproduction. Requires `verification`.                                           |
+| `raw/harness-score.json` | Underlying scanner report; written for every normal scan.                                                     |
 
-```sh
-readyrepo explain AIR-M1 --out /tmp/readyrepo-report
-```
+Reports live under `<out>/<repository>/scan-output/`. Default formats are `json,md`. Related effort estimates can overlap; grouped estimates should not be added together. Evidence is a lead for review, not proof that an agent will produce correct changes.
 
-Replace `AIR-M1` with an ID from your scan. readyrepo preserves harness-score's score and adds its evidence, severity mapping and summary; it does not calculate a separate readiness score.
+For a pinned public example, see [Express](examples/express/), its [summary](examples/express/summary.md), [findings](examples/express/findings.json), and [verification](examples/express/verification.md). Checked-in showcase layouts may differ from the current CLI output layout.
 
-### Create an optional AI-assisted 30/60/90 plan
-
-The standard summary uses a deterministic, effort-aware work order. To generate a repository-specific timeline, run the optional `plan` command with a provider, model and matching API key:
-
-```sh
-readyrepo plan /path/to/your/repository \
-  --via api \
-  --provider openai \
-  --model <model-id> \
-  --dry-run \
-  --out /tmp/readyrepo-report
-```
-
-Review the listed files, findings and token estimate. readyrepo selects cited files, project manifests and CI configuration, and caps the prompt at 48,000 characters. Token estimates are approximate; the generation record shows actual provider usage. Then repeat the command without `--dry-run`; readyrepo asks before sending in an interactive terminal. Add `--yes` to confirm explicitly in scripts. Use `--via agent` to write `work-plan/AGENT_PROMPT.md` for a coding agent instead. All work-plan outputs go under `<out>/<repository>/work-plan/`. This command scans the repository again and leaves it unchanged.
-
-For every command, option, output file and provider environment variable, see the [CLI reference](CLI.md). The installed CLI also provides `readyrepo --help` and `readyrepo <command> --help`.
-
-### Create local agent-file drafts
+## Scan multiple repositories and gate CI
 
 ```sh
-readyrepo agents /path/to/your/repository \
-  --no-llm \
-  --out /tmp/readyrepo-drafts
+readyrepo scan /path/to/api /path/to/web --out /tmp/company-report
+readyrepo scan --targets targets.yaml --out /tmp/company-report --fail-on high
 ```
 
-This creates deterministic `AGENTS.md` and `CLAUDE.md` drafts under `/tmp/readyrepo-drafts/agents/`. It makes no provider call and leaves the target unchanged. Review the drafts before copying them into the repository.
-
-For provider-assisted docs or agent files, run the relevant command with `--dry-run` first. It lists the prioritized files selected for input, shows the bounded prompt size, and estimates tokens without sending content. Each request is capped at 32,000 prompt characters. See [AI features and privacy](#ai-features-and-privacy) before making a live provider call.
-
-## What it reports
-
-`findings.json` is the source of truth. Each lead cites a file and line or a read-only command and its result. `summary.md` groups related work into a suggested work order, keeps estimates attached to each finding, and calls out quick wins. Related estimates can overlap, so grouped estimates are not meant to be added together. `notes.txt` and `verification.md` make it easier to review the results with a team.
-
-readyrepo does not create its own readiness score. It preserves the score from harness-score and adds a versioned severity mapping, evidence resolution, known-miss corrections and a few supplementary checks.
-
-## Example output
-
-Pinned public sample: [Express at `1c6f1b0fe4000977b9a7b4f34097e4d527dd9824`](examples/express/). The scan headline is **Ready for coding agents** with 0 Critical, 0 High, 6 Medium and 8 Low findings. For example, `AIR-M1` records the missing root `AGENTS.md` and includes a command that can be rerun from that commit. See the full [summary](examples/express/summary.md), [findings](examples/express/findings.json) and [verification rows](examples/express/verification.md).
-
-## Multiple repositories
-
-Use `--targets targets.yaml` to scan a set of repositories. readyrepo writes per-repository reports, an `index.json`, cross-repository findings, and a combined summary. A target that cannot be scanned is recorded in the index while the other targets continue.
-
-## Starter agent files
-
-`readyrepo agents <target> --no-llm` creates short `AGENTS.md` and `CLAUDE.md` drafts from repository manifests and file names. All agent outputs are written under `<out>/<repository>/agents/`. `--write` copies generated agent files into the target; existing files require `--force` before replacement.
+A targets file can assign names, roles, and exact expected commits. Multi-repository runs add `index.json`, combined reports, and cross-repository findings; one failed target does not stop the rest. `--fail-on high` exits 1 for Critical or High repository findings. Cross-repository findings currently do not trigger this threshold. See [targets, exit codes, and configuration](CLI.md).
 
 ## AI features and privacy
 
-`readyrepo agents <target> --no-llm` creates deterministic starter files locally. For provider-assisted agent files, use `readyrepo agents <target> --via api --provider <provider> --model <model-id>`. `readyrepo agents <target> --via agent` writes a prompt for a coding agent. `readyrepo docs <target> --via api --provider <provider> --model <model-id>` creates `ONBOARDING.md` and `ARCHITECTURE.md`; the Mermaid module map is in onboarding. Add `--decisions` for inferred decision records. `readyrepo docs <target> --via agent` writes a prompt asking a coding agent to draft the same two files in its own workspace. `readyrepo plan <target> --via api --provider <provider> --model <model-id>` creates an AI-assisted 30/60/90 work plan; `--via agent` writes a prompt for a coding agent. No provider model is selected automatically.
+`agents`, `docs`, and `plan` support `--via agent` without a provider call. API delivery supports OpenAI, Anthropic, and xAI, requires an explicit model, and reads `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or `XAI_API_KEY`. API dry-runs also require the matching key, but send nothing. Interactive API runs ask before sending; scripts must supply `--yes`.
 
-Before sending, run the command with `--dry-run` to see the exact included file list and an approximate input-token count. Without `--yes`, an interactive run asks before sending. A non-interactive run needs `--yes`. All `.env*` files, credential files, ignored files, binaries, files with credential findings and non-allowlisted files are excluded before their contents are read. Service discovery can still use environment variable names found in eligible source, config, and documentation files. Selected text passes through the redactor, and generated paths, line numbers, finding IDs and commands are checked before rendering. Unsupported claims are dropped and listed in `GENERATED.md`.
+Eligible provider input excludes `.env*`, credential paths, Git-ignored files, and files associated with credential findings. Binary or unreadable files are omitted, and selected text is redacted. `sendAllowlist` can narrow selection. Service discovery may use environment variable names from eligible source and documentation. API prompts are bounded to 32,000 characters for agents/docs and 48,000 for plans; token counts are estimates. The docs agent prompt contains reading references rather than inlined source, and its dry-run shows reading order rather than a token estimate.
 
-Generated files go under the output directory by default. `--write` copies agent and onboarding files into the target and prints a diff; replacing existing files also requires `--force`. Work plans are written only to the output directory. Review generated claims and estimates before adopting or scheduling them. See [the privacy notes](docs/privacy.md) for details.
+Provider output is redacted and validated against repository evidence before rendering. Generation records describe input files, usage, and dropped claims. Review these records along with the drafts. See [privacy details](docs/privacy.md) and the [CLI reference](CLI.md) for delivery-specific behavior and output paths.
 
-## Why agent files stay short
+Output directories are configurable and can be inside a target; choose an external directory to keep it untouched. The CLI also exposes `--write` for agent/docs API drafts and deterministic agent drafts, with `--force` required for existing target files. These options modify the target; review external drafts first. Plans remain in the output directory.
 
-Agent instruction files are useful for concrete commands, repository-specific conventions and boundaries. A long directory tour or generic stack description can consume context without helping an agent make a change. readyrepo generates a small draft for a human to review.
+## Project status and evidence
 
-## Scanner comparison
+The adapter pins harness-score 1.8.3. See the historical [scanner evaluation](docs/scanner-evaluation.md), [provider run log](docs/llm-runs.md), and [before/after experiment](docs/before-after.md). The provider run log records no live runs; tests use mocked outputs. Increased scanner scores after adding agent files do not establish better agent performance.
 
-The tool credits harness-score and keeps its report intact. The initial scanner comparison was recorded on 2026-10-30. Scanner features and releases have since changed, so that comparison is historical rather than a current ranking. See the [scanner evaluation](docs/scanner-evaluation.md) for the versions, limits and re-run status. readyrepo continues to use harness-score 1.8.3 as its adapter.
+The [command improvement review](CLI.md#command-improvement-review) records current usability and consistency gaps separately from supported functionality.
 
-No live provider runs have been recorded yet; implementation tests use mocked responses. See [the provider run log](docs/llm-runs.md) for the details to record after a maintainer runs one.
+## Development
 
-A disposable before/after scan on pinned Express moved harness-score from 39/105 (37%, L0) to 46/105 (44%, L1) after adding edited agent files; the Critical and High counts remained zero. This change raises checks for those files by construction and does not show that agents produce better code. See the [before/after results and reproduction steps](docs/before-after.md).
+```sh
+corepack pnpm install
+corepack pnpm lint
+corepack pnpm typecheck
+corepack pnpm test
+corepack pnpm build
+corepack pnpm exec node dist/cli.js scan . --fail-on high
+```
 
-## Contributing
-
-Install with `corepack pnpm install`, then run `corepack pnpm build`, `corepack pnpm lint`, `corepack pnpm typecheck` and `corepack pnpm test`. Contributions should keep scans read-only by default, avoid network access, and preserve evidence that can be checked by a reviewer.
+Keep scans read-only, provider calls in the AI layer, and evidence independently reviewable. See [AGENTS.md](AGENTS.md) for repository boundaries.
 
 ## License
 
