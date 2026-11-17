@@ -23,16 +23,15 @@ readyrepo <command> --help
 
 Let **root** be `--out`, otherwise `outputDir` from configuration, otherwise `readyrepo-out`. Relative output paths resolve from the invocation directory. **repo** is the target directory's basename, or its configured targets-file name for scans.
 
-| Command / mode                                         | Destination                             |
-| ------------------------------------------------------ | --------------------------------------- |
-| `scan`                                                 | `<root>/<repo>/scan-output/`            |
-| Multi-repository scan aggregates                       | `<root>/`                               |
-| `agents` (all modes)                                   | `<root>/<repo>/agents/`                 |
-| `plan` (all modes)                                     | `<root>/<repo>/work-plan/`              |
-| `docs` with explicit `--out` or configured `outputDir` | `<root>/docs/onboarding/`               |
-| `docs` with neither                                    | `readyrepo-out/<repo>/docs/onboarding/` |
+| Command / mode                   | Destination                      |
+| -------------------------------- | -------------------------------- |
+| `scan`                           | `<root>/<repo>/scan-output/`     |
+| Multi-repository scan aggregates | `<root>/`                        |
+| `agents` (all modes)             | `<root>/<repo>/agents/`          |
+| `plan` (all modes)               | `<root>/<repo>/work-plan/`       |
+| `docs` (all modes)               | `<root>/<repo>/docs/onboarding/` |
 
-**Docs treats the supplied output directory as the repository output directory; other generators append the repository name.** Do not append a repository name yourself for `scan`, `agents`, or `plan` unless you intend another nesting level.
+All generators treat `--out` and configured `outputDir` as an output root and append the repository name. **Migration:** docs previously treated explicit/configured output as the repository directory. Remove a manually appended repository name from `--out` to avoid double nesting; existing reports are not moved.
 
 readyrepo reads `readyrepo.config.yaml` from the invocation directory, not automatically from the scanned target:
 
@@ -46,7 +45,7 @@ sendAllowlist:
   - src/**
 ```
 
-Configuration rejects unknown keys. `severityOverrides` maps harness-score check IDs to `Critical`, `High`, `Medium`, or `Low`; overrides do not apply to supplementary checks. Finding IDs are reassigned after overrides, so use IDs from the current report. `sendAllowlist` uses relative forward-slash glob patterns and only restricts AI input, not scanning. `excludedPaths` is accepted by the schema but currently has no effect; do not rely on it for exclusions.
+Configuration rejects unknown keys. `severityOverrides` maps harness-score check IDs to `Critical`, `High`, `Medium`, or `Low`; overrides do not apply to supplementary checks. Finding IDs are reassigned after overrides, so use IDs from the current report. `sendAllowlist` uses relative forward-slash glob patterns and only restricts AI input, not scanning. `excludedPaths` is not supported and is rejected rather than silently ignored. Use `sendAllowlist` to restrict AI input; it does not exclude files from scans.
 
 ## `scan [paths...]`
 
@@ -59,17 +58,19 @@ readyrepo scan --targets targets.yaml --out /tmp/reports
 readyrepo scan ./service --raw
 ```
 
-| Option                 | Behavior                                                                                                                             |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `--targets <file>`     | YAML or JSON target document; cannot be combined with positional paths.                                                              |
-| `--out <directory>`    | Output root; see path table above.                                                                                                   |
-| `--format <formats>`   | Comma-separated `json`, `md`, `notes`, `verification`. Default: `json,md`.                                                           |
-| `--raw`                | Print harness-score JSON to stdout for exactly one positional path. Does not write normal reports or apply severity gates/overrides. |
-| `--fail-on <severity>` | `critical`: exit 1 for Critical repository findings. `high`: exit 1 for Critical or High repository findings.                        |
+| Option                 | Behavior                                                                                                                                                                                    |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--targets <file>`     | YAML or JSON target document; cannot be combined with positional paths.                                                                                                                     |
+| `--out <directory>`    | Output root; see path table above.                                                                                                                                                          |
+| `--format <formats>`   | Comma-separated `json`, `md`, `notes`, `verification`. Default: `json,md`.                                                                                                                  |
+| `--raw`                | Print harness-score JSON to stdout for exactly one positional path. Does not write normal reports or apply severity overrides. Cannot be combined with `--out`, `--format`, or `--fail-on`. |
+| `--fail-on <severity>` | `critical`: exit 1 for Critical repository findings. `high`: exit 1 for Critical or High repository findings.                                                                               |
+
+When refreshing a repository report, readyrepo removes its known report files for formats no longer selected (`findings.json`, `summary.md`, `notes.txt`, `verification.md`). Multi-repository runs also remove unselected aggregate reports. A successful single-repository scan also removes old aggregate reports when the root contains a valid readyrepo index. Unrelated files and generated drafts are preserved. Failed targets may retain older reports; consult the current `index.json` before using them.
 
 Normal scans always write `raw/harness-score.json`. Selected formats add `findings.json`, `summary.md`, `notes.txt`, and `verification.md` under each repository's `scan-output/`.
 
-Multi-repository scans always write `index.json`, including failed targets. Selected formats add root-level `cross-repo.json`, combined `summary.md`, `notes.txt`, and `verification.md`. Successful targets continue when another fails. The severity gate currently considers repository findings only, not cross-repository findings; target failures take exit-code precedence.
+Multi-repository scans always write `index.json`, including failed targets. Selected formats add root-level `cross-repo.json`, combined `summary.md`, `notes.txt`, and `verification.md`. Successful targets continue when another fails. The severity gate considers both repository and cross-repository findings; target failures take exit-code precedence. Current cross-repository checks emit only Medium/Low findings, but High findings are covered by the gate.
 
 ### Targets file
 
@@ -139,7 +140,7 @@ These options apply to `agents` (unless `--no-llm`), `docs`, and `plan`.
 | `--yes`                 | Authorize API sending without the interactive confirmation.                                  |
 | `--out <directory>`     | Output destination; see command-specific path rules.                                         |
 
-In a terminal, missing delivery mode, provider, and model can be requested interactively. Non-interactive use must supply them. API mode requires the matching environment key **even for dry-run**, checked before scanning:
+In a terminal, missing delivery mode, provider, and model can be requested interactively. Non-interactive use must supply them. Live API generation requires the matching environment key, checked before scanning. Dry-runs do not require credentials:
 
 | Provider    | Environment variable |
 | ----------- | -------------------- |
@@ -147,7 +148,7 @@ In a terminal, missing delivery mode, provider, and model can be requested inter
 | `anthropic` | `ANTHROPIC_API_KEY`  |
 | `xai`       | `XAI_API_KEY`        |
 
-API generation asks before sending unless `--yes` is present; non-interactive generation without it exits 2. Declining confirmation exits 0 without sending. Agent mode needs no provider credentials. Provider and send-confirmation options are not useful in agent mode and are currently ignored there.
+API generation asks before sending unless `--yes` is present; non-interactive generation without it exits 2. Declining confirmation exits 0 without sending. Agent mode needs no provider credentials. Agent mode rejects `--provider`, `--model`, `--yes`, `--write`, `--force`, and `--decisions` rather than ignoring them.
 
 These commands rescan the target rather than consuming saved findings. Deterministic `agents --no-llm` derives facts directly without a readiness scan.
 
@@ -169,7 +170,7 @@ readyrepo agents ./service --via api --provider openai --model YOUR_MODEL_ID --d
 
 Deterministic mode writes `AGENTS.md` and `CLAUDE.md` under `<root>/<repo>/agents/`. API mode adds `GENERATED.md` with input files, usage, and dropped claims. Its prompt is bounded to 32,000 characters; dry-run lists selected files, prompt size, and approximate input tokens.
 
-Agent mode writes only `AGENT_PROMPT.md` in the same directory. It includes deterministic drafts, findings, and selected context; selection uses a 20,000-character budget. Dry-run lists included files, prompt size, and destination. `--write`/`--force` currently have no effect in this mode; review the prompt and let the coding agent draft externally.
+Agent mode writes only `AGENT_PROMPT.md` in the same directory. It includes deterministic drafts, findings, and selected context; selection uses a 20,000-character budget. Dry-run lists included files, prompt size, and destination. `--write`/`--force` are rejected in this mode; review the prompt and let the coding agent draft externally.
 
 ## `docs <target>`
 
@@ -193,12 +194,12 @@ API output includes:
 
 - `ONBOARDING.md`: audience, setup commands, reading path, Mermaid module map, and finding-backed fixes.
 - `ARCHITECTURE.md`: purpose, components, main flows, and evidence-backed external integration candidates.
-- `GENERATED.md`: generation record. A copy also appears at the docs output root.
+- `GENERATED.md`: generation record at `<root>/<repo>/GENERATED.md`, alongside the `docs/` directory.
 - `DECISIONS.md`: optional inferred records with `--decisions`.
 
 Local import relationships inform diagram arrows; HTTP API relationships are heuristics and need review.
 
-Agent mode writes only `docs/onboarding/AGENT_PROMPT.md` under the docs output root. It names reading paths and findings rather than inlining source contents, and tells the coding agent to draft both documents in its own workspace. The prompt includes the local repository location. Dry-run lists reading order and prompt destination, without a token estimate or API-style truncation report. `--decisions` and `--write` do not affect this prompt mode.
+Agent mode writes only `docs/onboarding/AGENT_PROMPT.md` under the docs output root. It names reading paths and findings rather than inlining source contents, and tells the coding agent to draft both documents in its own workspace. The prompt includes the local repository location. Dry-run lists reading order and prompt destination, without a token estimate or API-style truncation report. `--decisions`, `--write`, and `--force` are rejected in this mode.
 
 ## `plan <target>`
 
@@ -220,7 +221,7 @@ Agent mode writes `AGENT_PROMPT.md` with selected context and findings in the sa
 
 Local scans, explanations, deterministic drafts, dry-runs, and agent-prompt delivery make no provider calls. API input selection excludes `.env*`, credential paths, ignored files, and credential-finding paths before reading their contents. Binary/unreadable content is omitted; selected text and model output pass through redaction. `sendAllowlist` can restrict input further. Generated claims are checked against repository paths, lines, finding IDs, and documented commands.
 
-Use an output directory outside the target to keep generation artifacts external. In deterministic/API generation, `agents --write` and API `docs --write` copy generated files into the target; existing files require `--force`. Docs generation can include its `GENERATED.md` record among those files. Agent delivery writes only a prompt, and does not perform target writes. See [privacy details](docs/privacy.md).
+Use an output directory outside the target to keep generation artifacts external. In deterministic/API generation, `agents --write` and API `docs --write` copy generated files into the target; existing files require `--force`. Agent delivery writes only a prompt, and does not perform target writes. See [privacy details](docs/privacy.md).
 
 ## Exit codes
 
@@ -236,19 +237,22 @@ Error handling is not yet uniform: `agents` and `docs` map caught runtime errors
 
 ## Command improvement review
 
-These are recommendations from reviewing the current implementation, not implemented features. Priority reflects impact on predictable use and automation.
+The following issues from the original review have been fixed:
 
-| Priority | Command                       | Observed gap                                                                                    | Recommended improvement                                                                                                        |
-| -------- | ----------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| High     | All output-producing commands | Docs interprets `--out` differently; success messages often omit the resolved destination.      | Adopt one output-root rule and print the actual artifact paths, with migration notes.                                          |
-| High     | `scan`                        | `--fail-on` ignores cross-repository findings; `--raw` bypasses gates and report options.       | Include cross findings in the gate or expose an explicit scope; reject incompatible raw-mode flags.                            |
-| High     | `agents`, `docs`              | Agent delivery silently ignores flags such as `--write`; docs also ignores `--decisions` there. | Reject unsupported combinations before scanning, and show mode-specific help.                                                  |
-| High     | Configuration                 | `excludedPaths` validates but is unused.                                                        | Define and implement its scope, or reject it until supported.                                                                  |
-| Medium   | `explain`                     | Requires a direct findings directory and cannot resolve a repository from an aggregate root.    | Add a report input/repository selector and actionable path hints; consider structured JSON output.                             |
-| Medium   | `agents`, `docs`, `plan`      | API dry-run requires a key despite not sending; preview detail differs between modes.           | Allow credential-free previews and standardize file selection, truncation, token estimates, and destinations where applicable. |
-| Medium   | `scan`                        | Rerunning into an existing directory can leave files from previously selected formats.          | Write a run manifest or explicitly manage stale artifacts so consumers can identify current outputs.                           |
-| Medium   | `plan`                        | Always rescans and cannot consume an existing findings report.                                  | Consider an explicit report input with commit validation to avoid drift between review and planning.                           |
-| Medium   | All commands                  | Parse errors and threshold failures can both return 1; repository errors vary by command.       | Normalize exit codes and document a stable machine-readable error contract.                                                    |
-| Medium   | API generation                | Live provider behavior is not yet recorded in the run log.                                      | Record maintainer-authorized smoke runs for each supported provider; keep normal tests offline.                                |
+| Area                | Current behavior                                                                                                |
+| ------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Output layout       | All generators append the repository name to the output root, including docs. See migration note above.         |
+| Severity gates      | `scan --fail-on` evaluates repository and cross-repository findings.                                            |
+| Ignored flags       | Raw scans and agent delivery reject incompatible options before scanning.                                       |
+| Unused exclusions   | Configuration rejects unsupported `excludedPaths`.                                                              |
+| Dry-run credentials | API previews require a provider/model but no API key. Live generation still checks credentials before scanning. |
 
-Validate these changes against the active delivery scope before implementing them. This documentation update does not change command behavior.
+Remaining recommendations are separate follow-up work:
+
+| Priority | Command                   | Improvement                                                                                            |
+| -------- | ------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Medium   | Output-producing commands | Print every resolved artifact path in success messages and standardize preview details across modes.   |
+| Medium   | `explain`                 | Support a report root plus repository selector and structured JSON output.                             |
+| Medium   | `plan`                    | Consider consuming saved findings with commit validation to prevent drift between review and planning. |
+| Medium   | All commands              | Normalize parse/runtime exit codes and define a machine-readable error contract.                       |
+| Medium   | API generation            | Record maintainer-authorized provider smoke runs; keep normal tests offline.                           |

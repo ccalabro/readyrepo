@@ -303,13 +303,13 @@ describe("Phase 3 generation CLI", () => {
     );
     const before = await hashTree(target);
     const output = join(temporary ?? "", "docs-out");
-    await mkdir(join(output, "docs/onboarding"), { recursive: true });
+    await mkdir(join(output, "ts-strong/docs/onboarding"), { recursive: true });
     await writeFile(
-      join(output, "docs/onboarding/FIRST_WEEK.md"),
+      join(output, "ts-strong/docs/onboarding/FIRST_WEEK.md"),
       "# stale first week\n",
     );
     await writeFile(
-      join(output, "docs/onboarding/ARCHITECTURE.md"),
+      join(output, "ts-strong/docs/onboarding/ARCHITECTURE.md"),
       "# stale architecture\n",
     );
     const code = await runCli(
@@ -333,12 +333,12 @@ describe("Phase 3 generation CLI", () => {
     );
     expect(code).toBe(0);
     const onboarding = await readFile(
-      join(output, "docs/onboarding/ONBOARDING.md"),
+      join(output, "ts-strong/docs/onboarding/ONBOARDING.md"),
       "utf8",
     );
     expect(onboarding).toContain("```mermaid");
     const architecture = await readFile(
-      join(output, "docs/onboarding/ARCHITECTURE.md"),
+      join(output, "ts-strong/docs/onboarding/ARCHITECTURE.md"),
       "utf8",
     );
     expect(architecture).toContain("# Architecture");
@@ -346,13 +346,16 @@ describe("Phase 3 generation CLI", () => {
     expect(onboarding).toContain("new engineer or coding agent");
     expect(onboarding).toContain("AIR-M1");
     await expect(
-      readFile(join(output, "docs/onboarding/FIRST_WEEK.md"), "utf8"),
+      readFile(join(output, "ts-strong/docs/onboarding/FIRST_WEEK.md"), "utf8"),
     ).rejects.toMatchObject({ code: "ENOENT" });
-    expect(await readFile(join(output, "GENERATED.md"), "utf8")).toContain(
-      "Provider: openai",
-    );
     expect(
-      await readFile(join(output, "docs/onboarding/DECISIONS.md"), "utf8"),
+      await readFile(join(output, "ts-strong/GENERATED.md"), "utf8"),
+    ).toContain("Provider: openai");
+    expect(
+      await readFile(
+        join(output, "ts-strong/docs/onboarding/DECISIONS.md"),
+        "utf8",
+      ),
     ).toContain("Inferred, please confirm");
     expect(await hashTree(target)).toBe(before);
   });
@@ -440,7 +443,7 @@ describe("Phase 3 generation CLI", () => {
       ),
     ).toBe(0);
     const docsText = await readFile(
-      join(docsOut, "docs/onboarding/ONBOARDING.md"),
+      join(docsOut, "ts-strong/docs/onboarding/ONBOARDING.md"),
       "utf8",
     );
     expect(docsText).not.toContain(fake);
@@ -564,7 +567,7 @@ describe("Phase 3 generation CLI", () => {
       throw new Error("provider called");
     });
     const code = await runCli(
-      ["docs", target, "--via", "agent", "--write", "--out", output],
+      ["docs", target, "--via", "agent", "--out", output],
       { stdout: () => {}, stderr: () => {} },
       process.cwd(),
       { createProvider },
@@ -572,7 +575,7 @@ describe("Phase 3 generation CLI", () => {
 
     expect(code).toBe(0);
     const prompt = await readFile(
-      join(output, "docs/onboarding/AGENT_PROMPT.md"),
+      join(output, "ts-strong/docs/onboarding/AGENT_PROMPT.md"),
       "utf8",
     );
     expect(prompt).toContain(target);
@@ -580,7 +583,7 @@ describe("Phase 3 generation CLI", () => {
     expect(prompt).toContain("ONBOARDING.md");
     expect(prompt).not.toContain("ARCHITECTURE.html");
     await expect(
-      stat(join(output, "docs/onboarding/diagram-design")),
+      stat(join(output, "ts-strong/docs/onboarding/diagram-design")),
     ).rejects.toThrow();
     expect(prompt).not.toContain("Use strict TypeScript and ESM.");
     expect(createProvider).not.toHaveBeenCalled();

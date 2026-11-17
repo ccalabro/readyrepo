@@ -53,9 +53,15 @@ it("classifies specs/**/spec.md as documentation and code specs as tests", () =>
     file("src/handler.spec.ts", "it('handles', () => {});\n"),
   ]);
 
-  expect(graph.files.find((item) => item.path.endsWith("spec.md"))).toMatchObject({ category: "docs" });
-  expect(graph.files.find((item) => item.path.includes("archive"))).toMatchObject({ category: "docs" });
-  expect(graph.files.find((item) => item.path.endsWith(".spec.ts"))).toMatchObject({ category: "test" });
+  expect(
+    graph.files.find((item) => item.path.endsWith("spec.md")),
+  ).toMatchObject({ category: "docs" });
+  expect(
+    graph.files.find((item) => item.path.includes("archive")),
+  ).toMatchObject({ category: "docs" });
+  expect(
+    graph.files.find((item) => item.path.endsWith(".spec.ts")),
+  ).toMatchObject({ category: "test" });
 });
 ```
 
@@ -89,7 +95,11 @@ git commit -m "fix: classify repository specs as documentation"
 - Produces:
 
 ```typescript
-export type ReadingRole = "root-guide" | "docs-entry" | "runtime-entry" | "spec";
+export type ReadingRole =
+  | "root-guide"
+  | "docs-entry"
+  | "runtime-entry"
+  | "spec";
 
 export interface ReadingPackFile {
   path: string;

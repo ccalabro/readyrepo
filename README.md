@@ -63,7 +63,7 @@ readyrepo docs /path/to/service --via api \
   --out /tmp/readyrepo-docs
 ```
 
-The prompt is `/tmp/readyrepo-docs/docs/onboarding/AGENT_PROMPT.md`. It provides reading paths and finding references; the coding agent reads the repository and drafts documents in its own workspace. API mode instead generates the documents under `/tmp/readyrepo-docs/docs/onboarding/`. Repeat without `--dry-run` to generate them, after setting the matching provider key.
+The prompt is `/tmp/readyrepo-docs/service/docs/onboarding/AGENT_PROMPT.md`. It provides reading paths and finding references; the coding agent reads the repository and drafts documents in its own workspace. API mode instead generates the documents under `/tmp/readyrepo-docs/service/docs/onboarding/`. Repeat without `--dry-run` to generate them, after setting the matching provider key.
 
 Onboarding includes verified setup commands, a reading path, a local module map, and finding-backed fixes. Architecture describes components, flows, and evidence-backed external service candidates. `--decisions` requests inferred decision records in API mode.
 
@@ -100,11 +100,11 @@ readyrepo scan /path/to/api /path/to/web --out /tmp/company-report
 readyrepo scan --targets targets.yaml --out /tmp/company-report --fail-on high
 ```
 
-A targets file can assign names, roles, and exact expected commits. Multi-repository runs add `index.json`, combined reports, and cross-repository findings; one failed target does not stop the rest. `--fail-on high` exits 1 for Critical or High repository findings. Cross-repository findings currently do not trigger this threshold. See [targets, exit codes, and configuration](CLI.md).
+A targets file can assign names, roles, and exact expected commits. Multi-repository runs add `index.json`, combined reports, and cross-repository findings; one failed target does not stop the rest. `--fail-on high` exits 1 for Critical or High repository findings. The threshold also covers cross-repository findings; current cross-repository rules emit only Medium/Low findings. See [targets, exit codes, and configuration](CLI.md).
 
 ## AI features and privacy
 
-`agents`, `docs`, and `plan` support `--via agent` without a provider call. API delivery supports OpenAI, Anthropic, and xAI, requires an explicit model, and reads `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or `XAI_API_KEY`. API dry-runs also require the matching key, but send nothing. Interactive API runs ask before sending; scripts must supply `--yes`.
+`agents`, `docs`, and `plan` support `--via agent` without a provider call. API delivery supports OpenAI, Anthropic, and xAI, requires an explicit model, and reads `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or `XAI_API_KEY`. API dry-runs require no key and send nothing. Interactive API runs ask before sending; scripts must supply `--yes`.
 
 Eligible provider input excludes `.env*`, credential paths, Git-ignored files, and files associated with credential findings. Binary or unreadable files are omitted, and selected text is redacted. `sendAllowlist` can narrow selection. Service discovery may use environment variable names from eligible source and documentation. API prompts are bounded to 32,000 characters for agents/docs and 48,000 for plans; token counts are estimates. The docs agent prompt contains reading references rather than inlined source, and its dry-run shows reading order rather than a token estimate.
 

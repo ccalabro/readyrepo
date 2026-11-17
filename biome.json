@@ -6,6 +6,7 @@
       "**",
       "!pnpm-lock.yaml",
       "!dist",
+      "!readyrepo-out",
       "!node_modules",
       "!schema/*.schema.json",
       "!examples",

@@ -3,15 +3,14 @@ import { applySeverityOverrides, parseReadyRepoConfig } from "../src/config.js";
 import type { FindingsDocument } from "../src/findings/schema.js";
 
 describe("readyrepo.config.yaml validation", () => {
-  it("parses output, severity, exclusion and future send allowlist settings", () => {
+  it("parses output, severity, send allowlist settings", () => {
     expect(
       parseReadyRepoConfig(
-        `outputDir: reports\nseverityOverrides:\n  CI-03: High\nexcludedPaths:\n  - generated/**\nsendAllowlist:\n  - README.md\n`,
+        `outputDir: reports\nseverityOverrides:\n  CI-03: High\nsendAllowlist:\n  - README.md\n`,
       ),
     ).toEqual({
       outputDir: "reports",
       severityOverrides: { "CI-03": "High" },
-      excludedPaths: ["generated/**"],
       sendAllowlist: ["README.md"],
     });
   });

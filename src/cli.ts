@@ -224,11 +224,29 @@ async function scanTarget(
   return { target, context, document, raw };
 }
 
+// Only these filenames belong to scan format selection. Never remove whole directories.
+async function removeUnselectedReports(
+  out: string,
+  selected: Set<string>,
+  jsonFile: "findings.json" | "cross-repo.json",
+): Promise<void> {
+  const reports = [
+    ["json", jsonFile],
+    ["md", "summary.md"],
+    ["notes", "notes.txt"],
+    ["verification", "verification.md"],
+  ] as const;
+  for (const [format, file] of reports) {
+    if (!selected.has(format)) await rm(resolve(out, file), { force: true });
+  }
+}
+
 async function writeTargetOutput(
   scanned: ScannedTarget,
   out: string,
   selected: Set<string>,
 ): Promise<void> {
+  await removeUnselectedReports(out, selected, "findings.json");
   await mkdir(resolve(out, "raw"), { recursive: true });
   await writeFile(resolve(out, "raw/harness-score.json"), json(scanned.raw));
   if (selected.has("json")) {
@@ -275,6 +293,10 @@ async function runScan(
     throw new Error("--fail-on supports critical or high.");
   }
   if (options.raw) {
+    if (options.out || options.format || options.failOn)
+      throw new Error(
+        "--raw cannot be combined with --out, --format, or --fail-on.",
+      );
     if (options.targets || paths.length !== 1)
       throw new Error(
         "--raw requires exactly one path and cannot be combined with --targets.",
@@ -333,6 +355,32 @@ async function runScan(
     }
   }
 
+  if (!multi) {
+    // A valid readyrepo index identifies an output root previously used for aggregates.
+    let previousIndex: unknown;
+    try {
+      previousIndex = JSON.parse(
+        await readFile(resolve(out, "index.json"), "utf8"),
+      );
+    } catch (error) {
+      if (
+        !(error instanceof SyntaxError) &&
+        !(
+          error &&
+          typeof error === "object" &&
+          "code" in error &&
+          error.code === "ENOENT"
+        )
+      )
+        throw error;
+    }
+    const previous = indexSchema.safeParse(previousIndex);
+    if (previous.success && previous.data.tool.name === "readyrepo") {
+      await removeUnselectedReports(out, new Set(), "cross-repo.json");
+      await rm(resolve(out, "index.json"), { force: true });
+    }
+  }
+
   const crossFindings = multi
     ? crossRepoDocumentSchema.parse({
         schemaVersion: "1.0",
@@ -350,12 +398,13 @@ async function runScan(
   const outputCode = errors.length
     ? 4
     : options.failOn &&
-        successes.some((item) =>
-          item.document.findings.some(
-            (finding) =>
-              finding.severity === "Critical" ||
-              (options.failOn === "high" && finding.severity === "High"),
-          ),
+        [
+          ...successes.flatMap((item) => item.document.findings),
+          ...crossFindings,
+        ].some(
+          (finding) =>
+            finding.severity === "Critical" ||
+            (options.failOn === "high" && finding.severity === "High"),
         )
       ? 1
       : 0;
@@ -389,6 +438,7 @@ async function runScan(
       },
       errors,
     });
+    await removeUnselectedReports(out, selected, "cross-repo.json");
     await mkdir(out, { recursive: true });
     await writeFile(resolve(out, "index.json"), json(index));
     if (selected.has("json")) {
@@ -745,7 +795,21 @@ async function resolveDeliveryRequest(
     );
     return 2;
   }
-  if (via === "agent") return { ...options, via };
+  if (via === "agent") {
+    const generation = options as DocsOptions;
+    if (
+      options.provider ||
+      options.model ||
+      options.yes ||
+      generation.write ||
+      generation.force ||
+      generation.decisions
+    )
+      throw new Error(
+        "Provider, confirmation, write, force, and decisions options are not supported with --via agent.",
+      );
+    return { ...options, via };
+  }
   let provider = options.provider;
   if (!provider) {
     const answer = await asked(io, "Provider (openai, anthropic, xai): ");
@@ -762,7 +826,7 @@ async function resolveDeliveryRequest(
     return 2;
   }
   const key = providerKeys[provider];
-  if (!process.env[key]) {
+  if (!options.dryRun && !process.env[key]) {
     io.stderr(`Missing ${key}.\n`);
     return 2;
   }
@@ -796,9 +860,8 @@ async function runAgentPrompt(
   const pack = selectReadingPack(selected.files, graph);
   const out = resolve(
     cwd,
-    options.out ??
-      config.outputDir ??
-      `readyrepo-out/${target.split(/[\\/]/).at(-1)}`,
+    options.out ?? config.outputDir ?? "readyrepo-out",
+    target.split(/[\\/]/).at(-1) ?? "repository",
   );
   const destination = resolve(out, "docs/onboarding/AGENT_PROMPT.md");
   if (options.dryRun) {
@@ -1115,10 +1178,7 @@ async function runLlmGeneration(
     cwd,
     options.out ?? config.outputDir ?? "readyrepo-out",
   );
-  const out =
-    kind === "agents"
-      ? resolve(outputRoot, target.split(/[\\/]/).at(-1) ?? "repository")
-      : outputRoot;
+  const out = resolve(outputRoot, target.split(/[\\/]/).at(-1) ?? "repository");
   const written = await writeGeneration(
     target,
     out,
@@ -1345,7 +1405,7 @@ export async function runCli(
     .requiredOption("--out <directory>", "scan output directory")
     .addHelpText(
       "after",
-      "\nExample:\n  readyrepo explain AIR-H1 --out ./readyrepo-out/service\n",
+      "\nExample:\n  readyrepo explain AIR-H1 --out ./readyrepo-out/service/scan-output\n",
     )
     .action(async (id: string, options: { out: string }) => {
       result = await runExplain(id, options.out, io, cwd);
@@ -1458,7 +1518,7 @@ export async function runCli(
     .option("--force", "overwrite existing target files (requires --write)")
     .addHelpText(
       "after",
-      "\nExamples:\n  readyrepo docs ./service --via api --provider openai --model <model-id> --dry-run\n  readyrepo docs ./service --via agent --out ./readyrepo-out/service\n",
+      "\nExamples:\n  readyrepo docs ./service --via api --provider openai --model <model-id> --dry-run\n  readyrepo docs ./service --via agent --out ./readyrepo-out\n",
     )
     .action(async (target: string, options: DocsOptions) => {
       try {

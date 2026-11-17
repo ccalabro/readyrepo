@@ -15,10 +15,6 @@ const configSchema = z
     severityOverrides: z
       .record(z.string().regex(/^[A-Z]+-\d+$/), severitySchema)
       .optional(),
-    // SPEC-AMBIGUITY: Phase 2 does not define whether exclusions filter scanner checks, evidence or future AI input.
-    excludedPaths: z
-      .array(z.string().min(1).refine(relativePattern))
-      .optional(),
     sendAllowlist: z
       .array(z.string().min(1).refine(relativePattern))
       .optional(),
