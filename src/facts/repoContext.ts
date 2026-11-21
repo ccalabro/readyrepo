@@ -1,8 +1,9 @@
 import { execFile } from "node:child_process";
 import type { Dirent } from "node:fs";
-import { readdir, readFile, stat } from "node:fs/promises";
+import { lstat, readdir, readFile, realpath } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
+import { isGeneratedPath } from "./pathPolicy.js";
 
 const execFileAsync = promisify(execFile);
 const allowedGitCommands = new Set(["rev-parse", "ls-files", "log", "status"]);
@@ -17,13 +18,54 @@ export interface RepoContext {
 
 export function createRepoContext(root: string): RepoContext {
   const absoluteRoot = resolve(root);
-  const ignoredDirectories = new Set([
-    ".git",
-    "node_modules",
-    "dist",
-    "coverage",
-    ".venv",
-  ]);
+  let inventoryPromise:
+    | Promise<{ files: string[]; directories: string[]; excluded: Set<string> }>
+    | undefined;
+  async function inventory() {
+    inventoryPromise ??= (async () => {
+      const files: string[] = [];
+      const directories: string[] = [];
+      const excluded = new Set<string>();
+      async function visit(directory: string, root = false): Promise<void> {
+        let entries: Dirent[];
+        try {
+          entries = await readdir(directory, { withFileTypes: true });
+        } catch {
+          return;
+        }
+        entries.sort((a, b) => a.name.localeCompare(b.name));
+        for (const entry of entries) {
+          if (entry.isSymbolicLink()) continue;
+          const fullPath = resolve(directory, entry.name);
+          const rel = relative(absoluteRoot, fullPath).split(sep).join("/");
+          if (entry.isDirectory()) {
+            directories.push(rel);
+            if (!root && entry.name === ".git") {
+              excluded.add(rel);
+              continue;
+            }
+            if (entry.name === ".git" || isGeneratedPath(rel)) {
+              excluded.add(rel);
+              continue;
+            }
+            let marker = false;
+            try {
+              await lstat(resolve(fullPath, ".git"));
+              marker = true;
+            } catch {}
+            if (marker) {
+              excluded.add(rel);
+              continue;
+            }
+            await visit(fullPath);
+          } else if (entry.isFile() && !isGeneratedPath(rel)) files.push(rel);
+        }
+      }
+      await visit(absoluteRoot, true);
+      return { files, directories, excluded };
+    })();
+    return inventoryPromise;
+  }
   return {
     root: absoluteRoot,
     async git(args) {
@@ -44,48 +86,11 @@ export function createRepoContext(root: string): RepoContext {
       return stdout;
     },
     async listFiles() {
-      const files: string[] = [];
-      async function visit(directory: string): Promise<void> {
-        let entries: Dirent[];
-        try {
-          entries = await readdir(directory, { withFileTypes: true });
-        } catch {
-          return;
-        }
-        entries.sort((a, b) => a.name.localeCompare(b.name));
-        for (const entry of entries) {
-          if (entry.isSymbolicLink()) continue;
-          const fullPath = resolve(directory, entry.name);
-          if (entry.isDirectory()) {
-            if (!ignoredDirectories.has(entry.name)) await visit(fullPath);
-          } else if (entry.isFile()) {
-            files.push(relative(absoluteRoot, fullPath).split(sep).join("/"));
-          }
-        }
-      }
-      await visit(absoluteRoot);
-      return files;
+      return (await inventory()).files;
     },
     async listDirectories() {
-      const directories: string[] = [];
-      async function visit(directory: string): Promise<void> {
-        let entries: Dirent[];
-        try {
-          entries = await readdir(directory, { withFileTypes: true });
-        } catch {
-          return;
-        }
-        for (const entry of entries) {
-          if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
-          const fullPath = resolve(directory, entry.name);
-          directories.push(
-            relative(absoluteRoot, fullPath).split(sep).join("/"),
-          );
-          if (!ignoredDirectories.has(entry.name)) await visit(fullPath);
-        }
-      }
-      await visit(absoluteRoot);
-      return directories.sort();
+      const items = await inventory();
+      return [...items.directories].sort();
     },
     async readText(path) {
       if (isAbsolute(path)) return null;
@@ -93,8 +98,20 @@ export function createRepoContext(root: string): RepoContext {
       const rel = relative(absoluteRoot, fullPath);
       if (rel.startsWith(`..${sep}`) || rel === "..") return null;
       try {
-        const info = await stat(fullPath);
-        if (!info.isFile() || info.size > 2_000_000) return null;
+        const items = await inventory();
+        if (!items.files.includes(path.split(sep).join("/"))) return null;
+        const info = await lstat(fullPath);
+        if (!info.isFile() || info.isSymbolicLink() || info.size > 2_000_000)
+          return null;
+        const real = await realpath(fullPath);
+        const realRoot = await realpath(absoluteRoot);
+        const realRelative = relative(realRoot, real);
+        if (
+          realRelative.startsWith(`..${sep}`) ||
+          realRelative === ".." ||
+          isAbsolute(realRelative)
+        )
+          return null;
         const buffer = await readFile(fullPath);
         if (buffer.includes(0)) return null;
         return buffer.toString("utf8");

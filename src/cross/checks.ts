@@ -1,4 +1,5 @@
 import type { RepoContext } from "../facts/repoContext.js";
+import { isActionableFinding } from "../findings/assessment.js";
 import type {
   CrossRepoFinding,
   FindingsDocument,
@@ -97,7 +98,10 @@ async function rootFileEvidence(
 function hasCheck(entry: CrossRepoInput, ids: string[]): boolean | undefined {
   if (
     ids.some((id) =>
-      entry.document.findings.some((finding) => finding.source.check === id),
+      entry.document.findings.some(
+        (finding) =>
+          finding.source.check === id && isActionableFinding(finding),
+      ),
     )
   )
     return false;
@@ -272,7 +276,8 @@ export async function buildCrossRepoFindings(
         evidence.push(await verificationEvidence(entry, check));
     const missingCiTests = entries.some((entry) =>
       entry.document.findings.some(
-        (finding) => finding.source.check === "CI-02",
+        (finding) =>
+          finding.source.check === "CI-02" && isActionableFinding(finding),
       ),
     );
     drafts.push({

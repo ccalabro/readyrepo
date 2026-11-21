@@ -118,6 +118,28 @@ describe("cross-repo findings", () => {
     expect(item?.evidence.every((entry) => entry.repo)).toBe(true);
   });
 
+  it("ignores dismissed and not-applicable findings when deriving consistency", async () => {
+    const dismissed = issue("CI-02");
+    dismissed.assessment = {
+      verdict: "false-positive",
+      reason: "The checked-in pipeline runs tests.",
+      evidence: [{ kind: "file", path: ".gitlab-ci.yml", line: 9 }],
+    };
+    const passing = repo("web", { "package.json": "{}" });
+    passing.document.strengths.push({
+      title: "CI tests are configured",
+      evidence: [{ kind: "file", path: "package.json", line: 1 }],
+      source: { scanner: "harness-score", check: "CI-02" },
+    });
+    const cross = await buildCrossRepoFindings([
+      repo("api", { ".gitlab-ci.yml": "script: pnpm test\n" }, [dismissed]),
+      passing,
+    ]);
+    expect(cross.some((finding) => finding.source.check === "AIX-02")).toBe(
+      false,
+    );
+  });
+
   it("reports a missing relationship guide with exact repo-name queries", async () => {
     const findings = await buildCrossRepoFindings([
       repo("api", { "README.md": "API repository\n" }),

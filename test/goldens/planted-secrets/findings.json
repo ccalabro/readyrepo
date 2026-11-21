@@ -1,9 +1,9 @@
 {
-  "schemaVersion": "1.0",
+  "schemaVersion": "1.1",
   "tool": {
     "name": "readyrepo",
     "version": "0.1.0",
-    "mappingVersion": "2"
+    "mappingVersion": "3"
   },
   "scanners": [
     {
@@ -54,7 +54,7 @@
     {
       "id": "AIR-L1",
       "area": "ai-readiness",
-      "title": "Scoped rules in use",
+      "title": "No scoped rule files found",
       "observation": "No scoped rule files found (.cursor/rules, .windsurf/rules, .clinerules, .continue/rules, .github/instructions, .agents/rules, .claude/rules, nested AGENTS.md/CLAUDE.md, …).",
       "severity": "Low",
       "status": "lead",
@@ -81,7 +81,7 @@
     {
       "id": "AIR-L2",
       "area": "ai-readiness",
-      "title": "Rules have valid frontmatter",
+      "title": "Scoped rule frontmatter is invalid or missing",
       "observation": "No rules found to validate.",
       "severity": "Low",
       "status": "lead",
@@ -102,12 +102,23 @@
         "check": "CTX-04"
       },
       "remediation": "Give every rule activation metadata in frontmatter (description, globs/trigger/paths/applyTo, or alwaysApply) so the agent knows when to load it.",
-      "contested": null
+      "contested": null,
+      "assessment": {
+        "verdict": "not-applicable",
+        "reason": "No rule files exist in the scoped repository inventory, so rule metadata, applicability, and size checks do not apply.",
+        "evidence": [
+          {
+            "kind": "absence",
+            "command": "rg --no-messages --files --hidden -g '!.git/**' | rg '^(?:\\.cursor/rules/.*\\.mdc|\\.windsurf/rules/.*\\.md|\\.continue/rules/.*\\.md|\\.github/instructions/.*\\.md|\\.agents/rules/.*\\.md|\\.claude/rules/.*\\.md|\\.clinerules)$'",
+            "result": "(no output)"
+          }
+        ]
+      }
     },
     {
       "id": "AIR-L3",
       "area": "ai-readiness",
-      "title": "Rules are scoped, not all always-on",
+      "title": "Scoped rules are always-on",
       "observation": "No rules found.",
       "severity": "Low",
       "status": "lead",
@@ -128,12 +139,23 @@
         "check": "CTX-05"
       },
       "remediation": "Scope rules to paths (globs, trigger glob, paths, applyTo) instead of making everything always-on — blanket rules consume context on every request.",
-      "contested": null
+      "contested": null,
+      "assessment": {
+        "verdict": "not-applicable",
+        "reason": "No rule files exist in the scoped repository inventory, so rule metadata, applicability, and size checks do not apply.",
+        "evidence": [
+          {
+            "kind": "absence",
+            "command": "rg --no-messages --files --hidden -g '!.git/**' | rg '^(?:\\.cursor/rules/.*\\.mdc|\\.windsurf/rules/.*\\.md|\\.continue/rules/.*\\.md|\\.github/instructions/.*\\.md|\\.agents/rules/.*\\.md|\\.claude/rules/.*\\.md|\\.clinerules)$'",
+            "result": "(no output)"
+          }
+        ]
+      }
     },
     {
       "id": "AIR-L4",
       "area": "ai-readiness",
-      "title": "No bloated rules (≤500 lines each)",
+      "title": "Scoped rule files exceed the size limit",
       "observation": "No rules found.",
       "severity": "Low",
       "status": "lead",
@@ -154,7 +176,18 @@
         "check": "CTX-06"
       },
       "remediation": "Split rules longer than 500 lines into focused, scoped rules or move procedural content into a skill — huge rules crowd out task context.",
-      "contested": null
+      "contested": null,
+      "assessment": {
+        "verdict": "not-applicable",
+        "reason": "No rule files exist in the scoped repository inventory, so rule metadata, applicability, and size checks do not apply.",
+        "evidence": [
+          {
+            "kind": "absence",
+            "command": "rg --no-messages --files --hidden -g '!.git/**' | rg '^(?:\\.cursor/rules/.*\\.mdc|\\.windsurf/rules/.*\\.md|\\.continue/rules/.*\\.md|\\.github/instructions/.*\\.md|\\.agents/rules/.*\\.md|\\.claude/rules/.*\\.md|\\.clinerules)$'",
+            "result": "(no output)"
+          }
+        ]
+      }
     },
     {
       "id": "AIR-L5",
@@ -315,18 +348,18 @@
     {
       "id": "AIR-M2",
       "area": "ai-readiness",
-      "title": "CI pipeline configured",
+      "title": "No checked-in CI configuration found",
       "observation": "No CI configuration detected (GitHub Actions, GitLab CI, CircleCI…).",
       "severity": "Medium",
       "status": "lead",
       "evidence": [
         {
           "kind": "absence",
-          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:\\.github/workflows/|\\.circleci/|\\.buildkite/))$'",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:\\.github/workflows/.*|\\.circleci/.*|\\.buildkite/.*|bitbucket-pipelines\\.ya?ml|\\.gitlab-ci\\.ya?ml))$'",
           "result": "(no output)"
         }
       ],
-      "reproduce": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:\\.github/workflows/|\\.circleci/|\\.buildkite/))$'",
+      "reproduce": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:\\.github/workflows/.*|\\.circleci/.*|\\.buildkite/.*|bitbucket-pipelines\\.ya?ml|\\.gitlab-ci\\.ya?ml))$'",
       "days": {
         "low": 0.5,
         "high": 2
@@ -336,23 +369,34 @@
         "check": "CI-01"
       },
       "remediation": "Add a CI workflow (.github/workflows/ci.yml) — CI is the harness sensor that catches what slipped past local checks, on every push.",
-      "contested": null
+      "contested": null,
+      "assessment": {
+        "verdict": "supported",
+        "reason": "No supported checked-in CI file exists in the scoped repository inventory; hosted checks are not assessed.",
+        "evidence": [
+          {
+            "kind": "absence",
+            "command": "rg --no-messages --files --hidden | rg '^(?:\\.github/workflows/.*|\\.circleci/.*|\\.buildkite/.*|bitbucket-pipelines\\.ya?ml|\\.gitlab-ci\\.ya?ml)$'",
+            "result": "(no output)"
+          }
+        ]
+      }
     },
     {
       "id": "AIR-H5",
       "area": "ai-readiness",
-      "title": "CI runs the test suite",
+      "title": "Test execution in checked-in CI was not verified",
       "observation": "No CI configuration to inspect.",
       "severity": "High",
       "status": "lead",
       "evidence": [
         {
           "kind": "absence",
-          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:\\.github/workflows/|\\.circleci/|\\.buildkite/))$'",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:\\.github/workflows/.*|\\.circleci/.*|\\.buildkite/.*|bitbucket-pipelines\\.ya?ml|\\.gitlab-ci\\.ya?ml))$'",
           "result": "(no output)"
         }
       ],
-      "reproduce": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:\\.github/workflows/|\\.circleci/|\\.buildkite/))$'",
+      "reproduce": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:\\.github/workflows/.*|\\.circleci/.*|\\.buildkite/.*|bitbucket-pipelines\\.ya?ml|\\.gitlab-ci\\.ya?ml))$'",
       "days": {
         "low": 0.5,
         "high": 2
@@ -367,18 +411,18 @@
     {
       "id": "AIR-M3",
       "area": "ai-readiness",
-      "title": "CI runs lint / type checks",
+      "title": "Lint/type checks in checked-in CI were not verified",
       "observation": "No CI configuration to inspect.",
       "severity": "Medium",
       "status": "lead",
       "evidence": [
         {
           "kind": "absence",
-          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:\\.github/workflows/|\\.circleci/|\\.buildkite/))$'",
+          "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:\\.github/workflows/.*|\\.circleci/.*|\\.buildkite/.*|bitbucket-pipelines\\.ya?ml|\\.gitlab-ci\\.ya?ml))$'",
           "result": "(no output)"
         }
       ],
-      "reproduce": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:\\.github/workflows/|\\.circleci/|\\.buildkite/))$'",
+      "reproduce": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:\\.github/workflows/.*|\\.circleci/.*|\\.buildkite/.*|bitbucket-pipelines\\.ya?ml|\\.gitlab-ci\\.ya?ml))$'",
       "days": {
         "low": 0.5,
         "high": 2
@@ -471,7 +515,7 @@
     {
       "id": "AIR-L9",
       "area": "ai-readiness",
-      "title": "License present",
+      "title": "No license file found",
       "observation": "No LICENSE file at repository root.",
       "severity": "Low",
       "status": "lead",
@@ -491,7 +535,7 @@
         "scanner": "harness-score",
         "check": "HYG-05"
       },
-      "remediation": "Add a LICENSE file — required for open-source distribution and plugin marketplaces.",
+      "remediation": "Decide on appropriate license terms with the repository owner; absence alone does not establish intent.",
       "contested": null
     },
     {
@@ -600,14 +644,14 @@
       "id": "AIR-M5",
       "area": "ai-readiness",
       "title": "A complete verification sequence is not discoverable",
-      "observation": "A test, lint, and type-check command could not all be found in the project manifests.",
+      "observation": "A documented test, lint, and type-check command sequence could not all be found in the scoped repository.",
       "severity": "Medium",
       "status": "lead",
       "evidence": [
         {
           "kind": "absence",
           "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:package\\.json|pyproject\\.toml|Makefile|justfile))$'",
-          "result": "(no output)"
+          "result": "(no documented test, lint, and typecheck commands)"
         }
       ],
       "reproduce": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:package\\.json|pyproject\\.toml|Makefile|justfile))$'",
@@ -626,14 +670,14 @@
       "id": "AIR-L11",
       "area": "ai-readiness",
       "title": "A single-test command is not discoverable",
-      "observation": "No test file and manifest combination showed how to run one test file.",
+      "observation": "No test files or documented single-test command were found in the scoped repository inventory.",
       "severity": "Low",
       "status": "lead",
       "evidence": [
         {
           "kind": "absence",
           "command": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:test|tests)/.*)$'",
-          "result": "(no output)"
+          "result": "(no test files found)"
         }
       ],
       "reproduce": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:test|tests)/.*)$'",
@@ -748,7 +792,9 @@
       }
     }
   ],
-  "observations": [],
+  "observations": [
+    "Raw harness-score output uses its own scan scope and may include paths excluded from readyrepo repository context."
+  ],
   "notAssessed": [
     "Whether agents produce correct changes on real tasks",
     "Review culture for agent-written pull requests",

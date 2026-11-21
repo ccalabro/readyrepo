@@ -7,6 +7,10 @@
 - Output tokens: 45
 - Files sent: README.md, package.json, src/index.ts
 - Claims dropped: 1
+- Provider warnings: 1
+
+## Provider warnings
+- other: Provider used a compatibility feature.
 
 ## Dropped claims
 - Unsupported claim: path does not exist: fake.ts

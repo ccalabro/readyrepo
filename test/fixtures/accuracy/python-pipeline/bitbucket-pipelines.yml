@@ -1,0 +1,13 @@
+definitions:
+  steps:
+    - step:
+        script: &RUN_TESTS
+          - uv sync --extra dev
+          - uv run pytest tests
+          - uv run ruff format --check .
+          - uv run mypy src/domain src/application
+pipelines:
+  pull-requests:
+    "**":
+      - step:
+          script: *RUN_TESTS

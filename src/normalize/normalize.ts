@@ -1,3 +1,4 @@
+import { isAbsolute, relative, sep } from "node:path";
 import { TOOL_VERSION } from "harness-score";
 import type { RepoContext } from "../facts/repoContext.js";
 import { getRepoMetadata } from "../facts/repoFacts.js";
@@ -8,9 +9,14 @@ import type {
   Strength,
 } from "../findings/schema.js";
 import { findingsSchema, notAssessed } from "../findings/schema.js";
-import { redactLine, redactText } from "../security/redaction.js";
+import {
+  redactLine,
+  redactText,
+  sanitizeRawReport,
+} from "../security/redaction.js";
 import { applyCorrections } from "./corrections.js";
 import { resolveEvidence } from "./evidence.js";
+import { assessHookChecks } from "./hookReferences.js";
 import {
   classifyChecks,
   mappingVersion,
@@ -52,6 +58,27 @@ function safeEvidence(item: EvidenceItem): EvidenceItem {
   return { ...item, text: redactText(item.text).slice(0, 300) };
 }
 
+function safeScannerText(
+  value: string,
+  context: RepoContext,
+  files: string[],
+): string {
+  return redactText(value).replace(
+    /(?:^|\s)(\/[^\s,;:)]+|[A-Za-z]:[\\/][^\s,;:)]+)/g,
+    (match, rawPath: string) => {
+      const relativePath = relative(context.root, rawPath).split(sep).join("/");
+      if (
+        isAbsolute(rawPath) &&
+        !relativePath.startsWith("../") &&
+        relativePath !== ".." &&
+        files.includes(relativePath)
+      )
+        return match.replace(rawPath, relativePath);
+      return match.replace(rawPath, "[path outside scoped inventory]");
+    },
+  );
+}
+
 export async function buildFindingsDocument(
   raw: unknown,
   context: RepoContext,
@@ -61,27 +88,106 @@ export async function buildFindingsDocument(
   if (!Array.isArray(report.checks))
     throw new Error("harness-score report did not contain checks.");
   const repo = await getRepoMetadata(context);
-  const classified = classifyChecks(report.checks);
+  const hookAssessments = await assessHookChecks(report.checks, context);
+  const classified = classifyChecks(report.checks, hookAssessments);
   const findings: Finding[] = [];
   for (const issue of classified) {
+    const inventory = await context.listFiles();
+    const hintedPaths = issue.checks
+      .flatMap((check) =>
+        [
+          ...check.evidence.matchAll(
+            /\b(?:found|detected|located|observed|present\s+at|exists\s+at)\s+(\/[^\s,;:)]+|[A-Za-z]:[\\/][^\s,;:)]+|[./A-Za-z0-9_-]+\/[A-Za-z0-9_./-]+\.[A-Za-z0-9_-]+)(?=$|[\s.,;:)])/gi,
+          ),
+        ].map((match) => match[1] ?? ""),
+      )
+      .filter(Boolean);
+    const outOfScopePaths = hintedPaths.filter((path) => {
+      if (isAbsolute(path)) {
+        const relativePath = relative(context.root, path).split(sep).join("/");
+        return (
+          relativePath.startsWith("../") ||
+          relativePath === ".." ||
+          !inventory.includes(relativePath)
+        );
+      }
+      return !inventory.includes(path.replace(/^\.\//, ""));
+    });
+    const scopeOnly =
+      hintedPaths.length > 0 && outOfScopePaths.length === hintedPaths.length;
+    const scopeMixed = outOfScopePaths.length > 0 && !scopeOnly;
     const resolved = await Promise.all(
       issue.checks.map((check) => resolveEvidence(check, context)),
     );
-    const evidence = resolved
+    const evidence = (
+      scopeOnly
+        ? [
+            {
+              evidence: [
+                {
+                  kind: "scanner" as const,
+                  text: "Upstream evidence was outside the scoped inventory.",
+                },
+              ],
+              reproduce: "rg --no-messages --files --hidden",
+            },
+          ]
+        : resolved
+    )
       .flatMap((item) => item.evidence)
       .map(safeEvidence);
     const checkEvidence = issue.checks
-      .map((check) => redactText(check.evidence))
+      .map((check) => safeScannerText(check.evidence, context, inventory))
       .join("; ");
     const remediation = issue.checks
-      .map((check) => check.remediation)
+      .map((check) =>
+        check.id === "HYG-05"
+          ? "Decide on appropriate license terms with the repository owner; absence alone does not establish intent."
+          : check.remediation,
+      )
       .join(" ");
+    const assessment = scopeOnly
+      ? {
+          verdict: issue.checks.every((check) => check.id === "READY-04")
+            ? ("not-applicable" as const)
+            : ("unverified" as const),
+          reason: `raw scanner scope refers only to paths outside readyrepo's scoped inventory; review scope before treating this as a root-level finding.${issue.checks.every((check) => check.id === "READY-04") ? " This length check is recomputed from scoped instruction files." : ""}`,
+          evidence: [
+            {
+              kind: "scanner" as const,
+              text: "Upstream evidence was outside the scoped inventory.",
+            },
+          ],
+        }
+      : scopeMixed
+        ? {
+            verdict: "unverified" as const,
+            reason:
+              "Raw scanner scope mixes paths inside and outside readyrepo's scoped inventory; review scope before deciding.",
+            evidence: [
+              {
+                kind: "scanner" as const,
+                text: "Raw scanner scope was mixed with scoped inventory.",
+              },
+            ],
+          }
+        : issue.assessment;
     findings.push({
       id: issue.id,
       area: "ai-readiness",
-      title: issue.title,
+      title: scopeOnly
+        ? "Scanner evidence is outside scoped inventory"
+        : issue.title,
       observation: redactText(
-        issue.checks.length > 1 ? issue.observation : checkEvidence,
+        scopeOnly
+          ? "The upstream scanner cited evidence outside the scoped repository inventory; review scan scope before treating this as a root-level finding."
+          : scopeMixed
+            ? "The upstream scanner cited evidence both inside and outside the scoped inventory; review the raw scanner scope before deciding."
+            : issue.assessment ||
+                issue.reviewChecks?.length ||
+                issue.checks.length > 1
+              ? issue.observation
+              : checkEvidence,
       ).slice(0, 500),
       severity: issue.severity,
       status: "lead",
@@ -96,6 +202,15 @@ export async function buildFindingsDocument(
       source: issue.source,
       remediation: redactText(remediation).slice(0, 500),
       contested: null,
+      ...(assessment
+        ? {
+            assessment: {
+              ...assessment,
+              reason: redactText(assessment.reason).slice(0, 500),
+              evidence: assessment.evidence.map(safeEvidence),
+            },
+          }
+        : {}),
     });
   }
   const corrected = await applyCorrections(findings, context);
@@ -114,6 +229,9 @@ export async function buildFindingsDocument(
   const observations = detectedHarnesses.length
     ? [`Detected harnesses: ${detectedHarnesses.map(redactText).join(", ")}`]
     : [];
+  observations.push(
+    "Raw harness-score output uses its own scan scope and may include paths excluded from readyrepo repository context.",
+  );
   const skipped = report.checks
     .filter((check) => check.applicable === false)
     .map((check) => check.id);
@@ -125,7 +243,7 @@ export async function buildFindingsDocument(
   if (report.truncated)
     observations.push("harness-score reported an incomplete scan.");
   const document: FindingsDocument = {
-    schemaVersion: "1.0",
+    schemaVersion: "1.1",
     tool: { name: "readyrepo", version: "0.1.0", mappingVersion },
     scanners: [scannerResult(report)],
     repo,
@@ -135,5 +253,5 @@ export async function buildFindingsDocument(
     observations,
     notAssessed: notAssessedItems,
   };
-  return findingsSchema.parse(document);
+  return findingsSchema.parse(sanitizeRawReport(document));
 }

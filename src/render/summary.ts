@@ -1,3 +1,4 @@
+import { findingVerdict, isActionableFinding } from "../findings/assessment.js";
 import type {
   EvidenceItem,
   Finding,
@@ -7,10 +8,10 @@ import { renderActionPlan } from "./actionPlan.js";
 
 function headline(document: FindingsDocument): [string, string] {
   const critical = document.findings.filter(
-    (item) => item.severity === "Critical",
+    (item) => isActionableFinding(item) && item.severity === "Critical",
   ).length;
   const high = document.findings.filter(
-    (item) => item.severity === "High",
+    (item) => isActionableFinding(item) && item.severity === "High",
   ).length;
   if (critical)
     return [
@@ -49,7 +50,7 @@ function dayRange(finding: Finding): string {
 function orderedFindings(findings: Finding[]): Finding[] {
   const rank = { Critical: 0, High: 1, Medium: 2, Low: 3 };
   return [...findings]
-    .filter((finding) => !finding.contested)
+    .filter(isActionableFinding)
     .sort(
       (a, b) =>
         rank[a.severity] - rank[b.severity] ||
@@ -62,26 +63,44 @@ function orderedFindings(findings: Finding[]): Finding[] {
 export function renderSummary(document: FindingsDocument): string {
   const [title, why] = headline(document);
   const priorities = orderedFindings(document.findings);
-  const lines = [`# ${title}`, "", why, "", "## Three decisions to make"];
+  const lines = [
+    `# ${title}`,
+    "",
+    why,
+    `Rejected findings: ${document.findings.filter((finding) => !isActionableFinding(finding)).length}`,
+    "",
+    "## Three decisions to make",
+  ];
   for (const finding of priorities.slice(0, 3)) {
     lines.push(
-      `- Decide whether to address **${finding.title}** now (${finding.id}). ${finding.observation}`,
+      `- ${findingVerdict(finding) === "unverified" ? "Review evidence for" : "Decide whether to address"} **${finding.title}** now (${finding.id}). ${finding.observation}`,
     );
   }
   if (!priorities.length)
-    lines.push(
-      "- No open, uncontested findings need a decision based on this scan.",
-    );
+    lines.push("- No actionable findings need a decision based on this scan.");
 
   lines.push("", "## Top findings");
   const top = priorities.slice(0, 5);
-  if (!top.length) lines.push("No uncontested findings.");
+  if (!top.length) lines.push("No actionable findings.");
   for (const finding of top) {
     lines.push(
-      `- **${finding.title}** (${finding.id}, ${finding.severity}; ${dayRange(finding)}). ${finding.observation}`,
+      `- **${finding.title}** (${finding.id}, ${finding.severity}; ${findingVerdict(finding)}; ${dayRange(finding)}). ${finding.observation}`,
     );
     for (const item of finding.evidence)
       lines.push(`  - Evidence: ${evidence(item)}`);
+  }
+
+  const rejected = document.findings.filter(
+    (finding) => !isActionableFinding(finding),
+  );
+  lines.push("", "## Reviewed / dismissed findings");
+  if (!rejected.length) lines.push("None.");
+  for (const finding of rejected) {
+    lines.push(
+      `- **${finding.title}** (${finding.id}; ${findingVerdict(finding)}). ${finding.assessment?.reason ?? "Reviewed as not actionable."}`,
+    );
+    for (const item of finding.assessment?.evidence ?? [])
+      lines.push(`  - Assessment evidence: ${evidence(item)}`);
   }
 
   lines.push("", "## What's in good shape");

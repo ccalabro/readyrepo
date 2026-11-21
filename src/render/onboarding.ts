@@ -1,4 +1,8 @@
+import type { RepositoryCommand } from "../facts/commands.js";
+import { findingVerdict } from "../findings/assessment.js";
+import type { Finding } from "../findings/schema.js";
 import type { DocumentationSelection } from "../llm/context.js";
+import type { ProviderWarning } from "../llm/provider.js";
 import {
   type RepositoryGraph,
   renderRepositoryModuleDiagram,
@@ -15,6 +19,7 @@ export interface GenerationRecord {
   outputTokens: number;
   files: string[];
   dropped: DroppedClaim[];
+  warnings?: ProviderWarning[];
 }
 
 type Citation = { path: string; line?: number | undefined };
@@ -48,10 +53,11 @@ function isStrongServiceSignal(signal: string): boolean {
 
 export function renderOnboardingDocs(
   content: OnboardingContent,
-  setupCommands: string[],
+  setupCommands: RepositoryCommand[],
   graph: RepositoryGraph,
   _selection: DocumentationSelection,
   record: GenerationRecord,
+  triageFindings: Finding[] = [],
 ): Map<string, string> {
   const diagram = renderRepositoryModuleDiagram(graph);
   const architecture = [
@@ -121,12 +127,15 @@ export function renderOnboardingDocs(
     "Audience: new engineer or coding agent joining this repository.",
     "",
     "## How to use this guide",
-    "Start with the verified setup commands, then follow the short reading path. Suggested fixes are scanner findings, not the orientation path; verify each step against the current repository state.",
+    "Start with the documented setup and check commands, then follow the short reading path. Suggested fixes are scanner findings, not the orientation path; verify each step against the current repository state.",
     "",
-    "## Setup commands",
+    "## Documented setup and check commands",
     ...(setupCommands.length
-      ? setupCommands.map((command) => `- \`${command}\``)
-      : ["- No setup command could be verified from the project files."]),
+      ? setupCommands.map(
+          (item) =>
+            `- \`${item.command}\` from \`${item.cwd}\` (${item.source.path}:${item.source.line}).`,
+        )
+      : ["- No documented setup or check command was found."]),
     "",
     "## Reading path",
     ...content.readingPath
@@ -144,6 +153,14 @@ export function renderOnboardingDocs(
     ...(content.firstTasks.length
       ? content.firstTasks.map((task) => `- ${task.text} (${task.findingId})`)
       : ["- No finding-backed fix was supplied."]),
+    "",
+    "## Triage",
+    ...(triageFindings.length
+      ? triageFindings.map(
+          (finding) =>
+            `- ${finding.id} (${findingVerdict(finding)}): ${finding.assessment?.reason ?? "No deterministic assessment is recorded; verify before acting."}`,
+        )
+      : ["- No findings require review outside the suggested fixes."]),
     "",
     "## Who to ask",
     "[Human: add the repository owner or team contact.]",
@@ -190,7 +207,15 @@ export function renderGenerationRecord(record: GenerationRecord): string {
     `- Output tokens: ${record.outputTokens}`,
     `- Files sent: ${record.files.length ? record.files.join(", ") : "None"}`,
     `- Claims dropped: ${record.dropped.length}`,
+    `- Provider warnings: ${record.warnings?.length ?? 0}`,
   ];
+  if (record.warnings?.length) {
+    lines.push("", "## Provider warnings");
+    for (const warning of record.warnings)
+      lines.push(`- ${warning.type}: ${warning.message}`);
+  } else {
+    lines.push("- No provider warnings");
+  }
   if (record.dropped.length) {
     lines.push("", "## Dropped claims");
     for (const item of record.dropped)
@@ -275,12 +300,4 @@ export function renderAgentAdditions(
     );
   }
   return output;
-}
-
-export function commandLinesFromAgentFile(agentFile: string): string[] {
-  return [
-    ...agentFile.matchAll(
-      /^- (?:Setup|Test|Single test|Lint|Type check|Build): `([^`]+)`$/gm,
-    ),
-  ].map((match) => match[1] ?? "");
 }

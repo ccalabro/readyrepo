@@ -164,4 +164,96 @@ describe("reading pack", () => {
       selected.files.find((item) => item.role === "runtime-entry")?.path,
     ).toBe("src/shared.py");
   });
+
+  it("selects service runtime, service guide, and linked architecture ahead of a feature spec", () => {
+    const selected = packFor([
+      file(
+        "README.md",
+        "See [API guide](services/api/README.md) and [architecture](dashboard/docs/architecture.md).",
+      ),
+      file("services/api/README.md", "# API service"),
+      file("services/api/pyproject.toml", "[project]"),
+      file("services/api/manage.py", "# app entry"),
+      file("services/api/config/urls.py", "from tests.base import helper"),
+      file(
+        "services/api/tests/base.py",
+        "from services.api.config import urls",
+      ),
+      file("dashboard/README.md", "Unrelated README"),
+      file("dashboard/package.json", "{}"),
+      file("dashboard/docs/architecture.md", "# Architecture"),
+      file("specs/current/spec.md", "# Feature"),
+      file("src/__tests__/helpers.ts", "export {};"),
+      file("fixtures/sample.py", "sample = 1"),
+      file("test_widget.py", "def test_widget(): pass"),
+    ]);
+    expect(selected.files.map(({ role, path }) => [role, path])).toEqual([
+      ["root-guide", "README.md"],
+      ["runtime-entry", "services/api/manage.py"],
+      ["service-guide", "services/api/README.md"],
+      ["spec", "dashboard/docs/architecture.md"],
+    ]);
+    expect(
+      selected.files.some(({ path }) =>
+        /(?:tests\/base|__tests__|fixtures\/sample|test_widget)/.test(path),
+      ),
+    ).toBe(false);
+    expect(selected.files.find(({ role }) => role === "spec")?.specKind).toBe(
+      "architecture",
+    );
+  });
+
+  it("uses a nonarchive feature spec only when no linked architecture document exists", () => {
+    const selected = packFor([
+      file("README.md", "Guide."),
+      file("specs/current/spec.md", "# Feature"),
+      file("specs/archive/old/spec.md", "# Old"),
+    ]);
+    expect(selected.files.find(({ role }) => role === "spec")).toMatchObject({
+      path: "specs/current/spec.md",
+      specKind: "feature",
+    });
+  });
+
+  it("resolves linked service docs and does not infer links from a directory tree", () => {
+    const linked = packFor([
+      file(
+        "README.md",
+        "See [service docs](dashboard/docs/guide.md), and [external](https://example.test/docs/architecture.md), [escape](../../outside.md).",
+      ),
+      file("dashboard/docs/guide.md", "# Guide"),
+      file("docs/notes.md", "Directory tree mentions dashboard/docs/guide.md"),
+    ]);
+    expect(linked.files.find(({ role }) => role === "docs-entry")?.path).toBe(
+      "dashboard/docs/guide.md",
+    );
+    const noLink = packFor([
+      file("README.md", "Tree: dashboard/docs/guide.md"),
+      file("dashboard/docs/guide.md", "# Guide"),
+    ]);
+    expect(noLink.files.some(({ role }) => role === "docs-entry")).toBe(false);
+  });
+
+  it("does not treat an unrelated linked README as a service guide", () => {
+    const selected = packFor([
+      file("README.md", "See [notes](design/README.md)."),
+      file("design/README.md", "Unrelated design notes."),
+      file("src/main.py", "def main(): pass"),
+    ]);
+    expect(selected.files.some(({ role }) => role === "service-guide")).toBe(
+      false,
+    );
+  });
+
+  it("reports when no credible runtime is available", () => {
+    const selected = packFor([
+      file("README.md", "Overview only."),
+      file("src/testing_client.py", "def utility(): pass"),
+      file("docs/architecture.md", "# Architecture"),
+    ]);
+    expect(selected.files.some(({ role }) => role === "runtime-entry")).toBe(
+      false,
+    );
+    expect(selected.missingRuntime).toBe(true);
+  });
 });

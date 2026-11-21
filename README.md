@@ -91,6 +91,10 @@ Outputs go under `/tmp/readyrepo-report/service/work-plan/`. The API plan uses c
 
 Reports live under `<out>/<repository>/scan-output/`. Default formats are `json,md`. Related effort estimates can overlap; grouped estimates should not be added together. Evidence is a lead for review, not proof that an agent will produce correct changes.
 
+Findings use schema version 1.1. Each finding can include an assessment verdict: `supported`, `unverified`, `false-positive`, or `not-applicable`. Reports written before 1.1 remain readable; when assessment metadata is absent, readyrepo treats a finding as unverified. False-positive and not-applicable findings stay in `findings.json` for review, but are excluded from actionable severity counts and gates. Summaries separate those reviewed findings from open leads. Unverified findings produce review tasks; remediation requires supporting evidence.
+
+The raw `harness-score` result remains its own scanner output and score. readyrepo uses a separate scoped file inventory for deterministic evidence; it does not claim to rerun or recompute the upstream scanner in that inventory. Static evidence can confirm repository facts, but does not show that commands execute successfully or that a team accepts a policy choice.
+
 For a pinned public example, see [Express](examples/express/), its [summary](examples/express/summary.md), [findings](examples/express/findings.json), and [verification](examples/express/verification.md). Checked-in showcase layouts may differ from the current CLI output layout.
 
 ## Scan multiple repositories and gate CI
@@ -108,7 +112,7 @@ A targets file can assign names, roles, and exact expected commits. Multi-reposi
 
 Eligible provider input excludes `.env*`, credential paths, Git-ignored files, and files associated with credential findings. Binary or unreadable files are omitted, and selected text is redacted. `sendAllowlist` can narrow selection. Service discovery may use environment variable names from eligible source and documentation. API prompts are bounded to 32,000 characters for agents/docs and 48,000 for plans; token counts are estimates. The docs agent prompt contains reading references rather than inlined source, and its dry-run shows reading order rather than a token estimate.
 
-Provider output is redacted and validated against repository evidence before rendering. Generation records describe input files, usage, and dropped claims. Review these records along with the drafts. See [privacy details](docs/privacy.md) and the [CLI reference](CLI.md) for delivery-specific behavior and output paths.
+Provider output and provider warnings are redacted before recording. Generation records describe input files, usage, provider warnings, and claims or tasks dropped during evidence review. Warnings are limited to 20 entries of at most 500 characters each; warning request bodies are not recorded. Review these records along with the drafts. See [privacy details](docs/privacy.md) and the [CLI reference](CLI.md) for delivery-specific behavior and output paths.
 
 Output directories are configurable and can be inside a target; choose an external directory to keep it untouched. The CLI also exposes `--write` for agent/docs API drafts and deterministic agent drafts, with `--force` required for existing target files. These options modify the target; review external drafts first. Plans remain in the output directory.
 

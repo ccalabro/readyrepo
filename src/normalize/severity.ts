@@ -1,6 +1,7 @@
 import type { CheckResult } from "harness-score";
+import type { FindingAssessment } from "../findings/schema.js";
 
-export const mappingVersion = "2" as const;
+export const mappingVersion = "3" as const;
 
 export type Severity = "Critical" | "High" | "Medium" | "Low";
 export interface DaysEstimate {
@@ -25,6 +26,8 @@ export interface ClassifiedIssue {
   days: DaysEstimate;
   source: { scanner: "harness-score"; check: string };
   checks: ScannerCheck[];
+  assessment?: FindingAssessment;
+  reviewChecks?: ScannerCheck[];
 }
 
 const critical = new Set(["HYG-03", "HYG-04", "HYG-06", "HYG-08"]);
@@ -60,19 +63,29 @@ export function severityForCheckId(id: string): SeverityRule {
   return { severity: "Low", days: { low: 0, high: 0.5 }, unmapped: true };
 }
 
-export function classifyChecks(checks: ScannerCheck[]): ClassifiedIssue[] {
+export function classifyChecks(
+  checks: ScannerCheck[],
+  assessments: ReadonlyMap<string, FindingAssessment> = new Map(),
+): ClassifiedIssue[] {
   const failed = checks.filter(
     (check) => !check.passed && check.applicable !== false,
   );
-  const failingIds = new Set(failed.map((check) => check.id));
+  const activeFailed = failed.filter((check) => {
+    const verdict = assessments.get(check.id)?.verdict;
+    return verdict !== "false-positive" && verdict !== "not-applicable";
+  });
+  const failingIds = new Set(activeFailed.map((check) => check.id));
   const promoteFeedbackLoop =
     failingIds.has("SNS-01") && failingIds.has("CI-02");
-  const grouped = failed.filter((check) =>
+  const allGrouped = failed.filter((check) =>
     groupedPrefixes.some((prefix) => check.id.startsWith(prefix)),
   );
-  const candidates = failed.filter((check) => !grouped.includes(check));
+  const grouped = activeFailed.filter((check) => allGrouped.includes(check));
+  const candidates = activeFailed.filter(
+    (check) => !allGrouped.includes(check),
+  );
 
-  const firstGrouped = grouped[0];
+  const firstGrouped = grouped[0] ?? allGrouped[0];
   if (firstGrouped) candidates.push(firstGrouped);
 
   const counters: Record<Severity, number> = {
@@ -91,20 +104,53 @@ export function classifyChecks(checks: ScannerCheck[]): ClassifiedIssue[] {
       promoteFeedbackLoop && (check.id === "SNS-02" || check.id === "SNS-03");
     const severity = promoted ? "High" : rule.severity;
     const sequence = ++counters[severity];
-    const groupedChecks = isGroup ? grouped : [check];
+    const groupedChecks = isGroup
+      ? grouped.length
+        ? grouped
+        : allGrouped
+      : [check];
+    const reviewChecks = isGroup
+      ? allGrouped.filter((item) => !groupedChecks.includes(item))
+      : [];
     const unknown = groupedChecks.filter(
       (item) => severityForCheckId(item.id).unmapped,
     );
     const observation = isGroup
-      ? `${groupedChecks.map((item) => item.title).join("; ")} are missing or incomplete.`
+      ? `${groupedChecks.map((item) => item.title).join("; ")} are missing or incomplete.${reviewChecks.length ? ` Reviewed separately: ${reviewChecks.map((item) => `${item.id} ${item.title}: ${item.evidence}`).join("; ")}.` : ""}`
       : check.evidence;
+    const childAssessments = groupedChecks
+      .map((item) => assessments.get(item.id))
+      .filter((item): item is FindingAssessment => Boolean(item));
+    const assessment = isGroup
+      ? childAssessments.length
+        ? {
+            verdict:
+              grouped.length === 0
+                ? childAssessments.every(
+                    (item) => item.verdict === "not-applicable",
+                  )
+                  ? ("not-applicable" as const)
+                  : ("false-positive" as const)
+                : childAssessments.some(
+                      (item) => item.verdict === "unverified",
+                    ) || childAssessments.length < groupedChecks.length
+                  ? ("unverified" as const)
+                  : ("supported" as const),
+            reason: childAssessments
+              .map((item) => item.reason)
+              .join("; ")
+              .slice(0, 500),
+            evidence: childAssessments
+              .flatMap((item) => item.evidence)
+              .slice(0, 20),
+          }
+        : undefined
+      : assessments.get(check.id);
     issues.push({
       id: `AIR-${severity[0]}${sequence}`,
       title: isGroup
         ? "Skills, subagents, and hooks are incomplete"
-        : check.id === "CTX-01"
-          ? "No root agent context file found"
-          : check.title,
+        : failureTitle(check),
       observation: unknown.length
         ? `${observation} (unmapped check: ${unknown.map((item) => item.id).join(", ")})`
         : observation,
@@ -115,7 +161,25 @@ export function classifyChecks(checks: ScannerCheck[]): ClassifiedIssue[] {
         check: isGroup ? "SKL-*/AGT-*/HKS-*" : check.id,
       },
       checks: groupedChecks,
+      ...(assessment ? { assessment } : {}),
+      ...(reviewChecks.length ? { reviewChecks } : {}),
     });
   }
   return issues;
+}
+
+function failureTitle(check: ScannerCheck): string {
+  const titles: Record<string, string> = {
+    "CI-01": "No checked-in CI configuration found",
+    "CI-02": "Test execution in checked-in CI was not verified",
+    "CI-03": "Lint/type checks in checked-in CI were not verified",
+    "CTX-01": "No root agent context file found",
+    "CTX-03": "No scoped rule files found",
+    "CTX-04": "Scoped rule frontmatter is invalid or missing",
+    "CTX-05": "Scoped rules are always-on",
+    "CTX-06": "Scoped rule files exceed the size limit",
+    "HYG-05": "No license file found",
+    "READY-04": "Agent instruction file exceeds the recommended length",
+  };
+  return titles[check.id] ?? check.title;
 }

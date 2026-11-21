@@ -1,7 +1,9 @@
 import { Buffer } from "node:buffer";
+import { discoverCommands } from "../facts/commands.js";
 import type { RepoContext } from "../facts/repoContext.js";
 import type { EvidenceItem, Finding } from "../findings/schema.js";
 import { redactLine } from "../security/redaction.js";
+import { classifyCommandReference } from "./commandReferences.js";
 
 interface AgentCommand {
   file: string;
@@ -9,8 +11,6 @@ interface AgentCommand {
   command: string;
 }
 
-const commandPattern =
-  /\b(?:pnpm|npm|yarn|bun|uv|pytest|ruff|mypy|pyright|make|just)\b[^`\n]*/gi;
 const testFilePattern =
   /(?:^|\/)(?:test|tests)\/[^/]+\.(?:test\.)?[cm]?[jt]sx?$|(?:^|\/)tests?\/test_[^/]+\.py$/i;
 const excludedGlobs =
@@ -20,18 +20,14 @@ function readCommands(file: string, text: string): AgentCommand[] {
   const commands: AgentCommand[] = [];
   const lines = text.split(/\r?\n/);
   lines.forEach((line, index) => {
-    for (const match of line.matchAll(/`([^`]+)`/g)) {
-      const command = match[1]?.trim();
-      if (command && commandPattern.test(command)) {
+    const candidates = [...line.matchAll(/`([^`]+)`/g)]
+      .map((match) => match[1]?.trim())
+      .filter((value): value is string => Boolean(value));
+    if (/^\s*\$\s/.test(line))
+      candidates.push(line.replace(/^\s*\$\s*/, "").trim());
+    for (const command of candidates) {
+      if (classifyCommandReference(command) === "invocation")
         commands.push({ file, line: index + 1, command });
-      }
-      commandPattern.lastIndex = 0;
-    }
-    if (/^\s*\$\s/.test(line)) {
-      const command = line.replace(/^\s*\$\s*/, "").trim();
-      if (commandPattern.test(command))
-        commands.push({ file, line: index + 1, command });
-      commandPattern.lastIndex = 0;
     }
   });
   return commands;
@@ -47,6 +43,28 @@ function packageScripts(text: string | null): Record<string, string> {
   }
 }
 
+function tokenize(command: string): string[] | null {
+  const text = command.trim().replace(/^\$\s*/, "");
+  if (/\b(?:&&|\|\||;)\b/.test(text) || /^cd\s/i.test(text)) return null;
+  const tokens: string[] = [];
+  let token = "";
+  let quote = "";
+  for (const char of text) {
+    if (quote) {
+      if (char === quote) quote = "";
+      else token += char;
+    } else if (char === "'" || char === '"') quote = char;
+    else if (/\s/.test(char)) {
+      if (token) tokens.push(token);
+      token = "";
+    } else token += char;
+  }
+  if (quote) return null;
+  if (token) tokens.push(token);
+  if (tokens[0] === "corepack") tokens.shift();
+  return tokens;
+}
+
 function commandExists(
   command: string,
   scripts: Record<string, string>,
@@ -55,33 +73,39 @@ function commandExists(
   makefile = "",
   justfile = "",
 ): boolean {
-  const tokens = command.replace(/^\$\s*/, "").split(/\s+/);
+  const tokens = tokenize(command);
+  if (!tokens) return false;
   const [tool, ...args] = tokens;
   if (!tool) return false;
   if (["pnpm", "npm", "yarn", "bun"].includes(tool)) {
     const subcommand = args[0] === "run" ? args[1] : args[0];
     if (subcommand === "install" || subcommand === "ci")
       return Boolean(files.includes("package.json"));
-    return Boolean(subcommand && scripts[subcommand]);
+    return Boolean(
+      subcommand && files.includes("package.json") && scripts[subcommand],
+    );
   }
   if (tool === "uv") {
-    if (args[0] === "sync")
-      return files.includes("pyproject.toml") && files.includes("uv.lock");
+    if (args[0] === "add") return files.includes("pyproject.toml");
+    if (args[0] === "sync") return files.includes("pyproject.toml");
+    if (args[0] === "run" && args[1] === "python" && args[2])
+      return files.includes("pyproject.toml") && files.includes(args[2]);
     const runner = args[0] === "run" ? args[1] : args[0];
     return Boolean(
       runner &&
+        files.includes("pyproject.toml") &&
         (new RegExp(
-          `\\[tool\\.${runner.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:[.\\]])`,
+          `\\[tool\\.${runner.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\$&")}(?:[.\\]])`,
         ).test(pyproject) ||
           new RegExp(`(?:^|[\\s"'])${runner}(?:$|[\\s"'])`).test(pyproject)),
     );
   }
-  if (["pytest", "ruff", "mypy", "pyright"].includes(tool)) {
+  if (["pytest", "ruff", "mypy", "pyright"].includes(tool))
     return (
-      pyproject.includes(`[tool.${tool}`) ||
-      new RegExp(`(?:^|[\\s"'])${tool}(?:$|[\\s"'])`).test(pyproject)
+      files.includes("pyproject.toml") &&
+      (pyproject.includes(`[tool.${tool}`) ||
+        new RegExp(`(?:^|[\\s"'])${tool}(?:$|[\\s"'])`).test(pyproject))
     );
-  }
   if (tool === "make" || tool === "just") {
     const target = args[0];
     const text = tool === "make" ? makefile : justfile;
@@ -89,7 +113,7 @@ function commandExists(
       target &&
         files.includes(tool === "make" ? "Makefile" : "justfile") &&
         new RegExp(
-          `^${target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*:`,
+          `^${target.replace(/[.*+?^${}()|[\\]\\]/g, "\\$&")}\\s*:`,
           "m",
         ).test(text),
     );
@@ -97,46 +121,57 @@ function commandExists(
   return false;
 }
 
+function commandContext(command: string, files: string[]): string | undefined {
+  const tokens = tokenize(command);
+  const tool = tokens?.[0];
+  if (!tool) return undefined;
+  if (["pnpm", "npm", "yarn", "bun"].includes(tool))
+    return files.includes("package.json") ? "package.json" : undefined;
+  if (["uv", "pytest", "ruff", "mypy", "pyright"].includes(tool))
+    return files.includes("pyproject.toml") ? "pyproject.toml" : undefined;
+  if (tool === "make")
+    return files.includes("Makefile") ? "Makefile" : undefined;
+  if (tool === "just")
+    return files.includes("justfile") ? "justfile" : undefined;
+  return undefined;
+}
+
 export async function isDocumentedCommand(
   context: RepoContext,
   command: string,
 ): Promise<boolean> {
-  const files = await context.listFiles();
-  const scripts = packageScripts(await context.readText("package.json"));
-  return commandExists(
-    command,
-    scripts,
-    (await context.readText("pyproject.toml")) ?? "",
-    files,
-    (await context.readText("Makefile")) ?? "",
-    (await context.readText("justfile")) ?? "",
-  );
-}
-
-function hasTool(
-  name: string,
-  scripts: Record<string, string>,
-  pyproject: string,
-): boolean {
+  const commands = await discoverCommands(context);
+  const prefix = command.match(/^cd\s+([A-Za-z0-9_./-]+)\s+&&\s+(.+)$/);
   if (
-    Object.keys(scripts).some((key) =>
-      new RegExp(`(?:^|[:_-])${name}(?:$|[:_-])`, "i").test(key),
+    prefix?.[1] &&
+    (prefix[1].startsWith("/") || prefix[1].split("/").includes(".."))
+  )
+    return false;
+  const cwd = prefix?.[1]?.replace(/\/$/, "") ?? ".";
+  const concrete = prefix?.[2] ?? command;
+  const files = new Set(await context.listFiles());
+  return commands.some((item) => {
+    if (item.provenance !== "documented" || item.cwd !== cwd) return false;
+    if (item.command === concrete) return true;
+    if (
+      !(
+        ["test", "single-test"].includes(item.purpose) &&
+        concrete.startsWith(`${item.command} -- `)
+      )
     )
-  )
-    return true;
-  if (name === "test" && /\[tool\.pytest|\bpytest\b/i.test(pyproject))
-    return true;
-  if (
-    name === "lint" &&
-    /\[tool\.(?:ruff|pylint|flake8)|\b(?:ruff|pylint|flake8)\b/i.test(pyproject)
-  )
-    return true;
-  if (
-    name === "typecheck" &&
-    /\[tool\.(?:mypy|pyright)|\b(?:mypy|pyright)\b/i.test(pyproject)
-  )
-    return true;
-  return false;
+      return false;
+    const args =
+      concrete
+        .slice(`${item.command} -- `.length)
+        .match(/(?:"[^"]+"|'[^']+'|\S+)/g) ?? [];
+    if (!args.length) return false;
+    return args
+      .filter((arg) => !arg.startsWith("-"))
+      .every((arg) => {
+        const path = arg.replace(/^['"]|['"]$/g, "");
+        return files.has(path) || files.has(`${cwd}/${path}`);
+      });
+  });
 }
 
 function makeEvidence(
@@ -183,6 +218,7 @@ export async function runSupplementaryChecks(
   }
   const invalidCommands = mentioned.filter(
     (command) =>
+      commandContext(command.command, files) !== undefined &&
       !commandExists(
         command.command,
         scripts,
@@ -201,11 +237,13 @@ export async function runSupplementaryChecks(
     remediation: string;
     evidence: EvidenceItem;
     reproduce: string;
+    assessment?: Finding["assessment"];
   }> = [];
   for (const invalid of invalidCommands) {
     const text = (await context.readText(invalid.file)) ?? "";
     const line = text.split(/\r?\n/)[invalid.line - 1] ?? "";
     const command = lineCommand(invalid.file, line);
+    const manifest = commandContext(invalid.command, files);
     issues.push({
       check: "READY-01",
       severity: "Medium",
@@ -215,16 +253,34 @@ export async function runSupplementaryChecks(
         "Update the command or add the corresponding script or target.",
       evidence: makeEvidence(invalid.file, invalid.line, text),
       reproduce: command,
+      ...(manifest
+        ? {
+            assessment: {
+              verdict: "supported" as const,
+              reason: `The invocation is not defined by the repository's ${manifest} command configuration.`,
+              evidence: [{ kind: "file" as const, path: manifest, line: 1 }],
+            },
+          }
+        : {}),
     });
   }
 
-  const verificationFound = ["test", "lint", "typecheck"].every((name) =>
-    hasTool(name, scripts, pythonText),
+  const discoveredCommands = await discoverCommands(context);
+  const verificationFound = ["test", "lint", "typecheck"].every((purpose) =>
+    discoveredCommands.some(
+      (item) => item.purpose === purpose && item.provenance === "documented",
+    ),
   );
   if (!verificationFound) {
-    const paths = files.filter((path) =>
-      /^(?:package\.json|pyproject\.toml|Makefile|justfile)$/.test(path),
-    );
+    const paths = [
+      ...new Set(
+        discoveredCommands
+          .filter((item) =>
+            ["test", "lint", "typecheck"].includes(item.purpose),
+          )
+          .map((item) => item.source.path),
+      ),
+    ];
     const pattern = "(?:package\\.json|pyproject\\.toml|Makefile|justfile)";
     const command = pathEvidenceCommand(pattern);
     issues.push({
@@ -232,32 +288,42 @@ export async function runSupplementaryChecks(
       severity: "Medium",
       title: "A complete verification sequence is not discoverable",
       observation:
-        "A test, lint, and type-check command could not all be found in the project manifests.",
+        "A documented test, lint, and type-check command sequence could not all be found in the scoped repository.",
       remediation:
         "Add discoverable test, lint, and type-check commands to the project manifests.",
       evidence: {
         kind: paths.length ? "command" : "absence",
         command,
-        result: paths.length ? paths.join("\n") : "(no output)",
+        result: paths.length
+          ? paths.join("\n")
+          : "(no documented test, lint, and typecheck commands)",
       },
       reproduce: command,
     });
   }
 
   const testFiles = files.filter((path) => testFilePattern.test(path));
-  const singleTestFound =
-    testFiles.length > 0 &&
-    (Boolean(scripts.test) || /\[tool\.pytest/.test(pythonText));
+  const singleTestFound = discoveredCommands.some(
+    (item) =>
+      item.purpose === "single-test" && item.provenance === "documented",
+  );
   if (!singleTestFound) {
     const command = pathEvidenceCommand("(?:test|tests)/.*");
     issues.push({
       check: "READY-03",
       severity: "Low",
       title: "A single-test command is not discoverable",
-      observation:
-        "No test file and manifest combination showed how to run one test file.",
+      observation: testFiles.length
+        ? "Test files exist, but no documented single-test command was found."
+        : "No test files or documented single-test command were found in the scoped repository inventory.",
       remediation: "Document a command that runs one test file.",
-      evidence: { kind: "absence", command, result: "(no output)" },
+      evidence: testFiles.length
+        ? makeEvidence(
+            testFiles[0] ?? "",
+            1,
+            (await context.readText(testFiles[0] ?? "")) ?? "",
+          )
+        : { kind: "absence", command, result: "(no test files found)" },
       reproduce: command,
     });
   }
@@ -276,9 +342,9 @@ export async function runSupplementaryChecks(
       check: "READY-04",
       severity: "Low",
       title: "Agent instruction file is longer than the recommended limit",
-      observation: `${path} has ${lines} lines and ${bytes} bytes; keep each agent instruction file at or below 150 lines and 32 KiB.`,
+      observation: `${path} has ${lines} lines and ${bytes} bytes; the 150-line and 32 KiB thresholds are heuristics for review.`,
       remediation:
-        "Move detailed material to linked documentation and keep agent instructions concise.",
+        "Review whether this file's length is useful for maintainers; the threshold is a heuristic, not a required rewrite.",
       evidence: makeEvidence(path, line, text),
       reproduce: lines > 150 ? `wc -l '${path}'` : `wc -c '${path}'`,
     });
@@ -305,21 +371,13 @@ export async function runSupplementaryChecks(
     });
   }
 
-  const setupPattern =
-    /\b(?:pnpm\s+(?:install|i)|npm\s+(?:install|ci)|yarn(?:\s+install)?|bun\s+install|uv\s+sync|make\s+setup|just\s+setup)\b/i;
   const setupFiles = files.filter((path) =>
     /^(?:README[^/]*|AGENTS\.md|package\.json|pyproject\.toml|Makefile|justfile)$/i.test(
       path,
     ),
   );
-  const setupMatch = await Promise.all(
-    setupFiles.map(async (path) => {
-      const text = await context.readText(path);
-      if (text === null) return null;
-      const lines = text.split(/\r?\n/);
-      const index = lines.findIndex((line) => setupPattern.test(line));
-      return index >= 0 ? { path, line: index + 1, text } : null;
-    }),
+  const setupMatch = discoveredCommands.filter(
+    (item) => item.purpose === "setup" && item.provenance === "documented",
   );
   if (!setupMatch.some(Boolean)) {
     const pattern =
@@ -364,6 +422,7 @@ export async function runSupplementaryChecks(
       source: { scanner: "readyrepo", check: issue.check },
       remediation: issue.remediation,
       contested: null,
+      ...(issue.assessment ? { assessment: issue.assessment } : {}),
     } satisfies Finding;
   });
 }

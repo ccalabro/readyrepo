@@ -112,17 +112,23 @@ const patterns: Record<
     matches: /(?:^|\/)(?:test|tests)\/[^/]+$/i,
   },
   "CI-01": {
-    source: "(?:\\.github/workflows/|\\.circleci/|\\.buildkite/)",
-    matches: /^(?:\.github\/workflows\/|\.circleci\/|\.buildkite\/)/i,
+    source:
+      "(?:\\.github/workflows/.*|\\.circleci/.*|\\.buildkite/.*|bitbucket-pipelines\\.ya?ml|\\.gitlab-ci\\.ya?ml)",
+    matches:
+      /^(?:\.github\/workflows\/.*|\.circleci\/.*|\.buildkite\/.*|bitbucket-pipelines\.ya?ml|\.gitlab-ci\.ya?ml)$/i,
   },
   "CI-02": {
-    source: "(?:\\.github/workflows/|\\.circleci/|\\.buildkite/)",
-    matches: /^(?:\.github\/workflows\/|\.circleci\/|\.buildkite\/)/i,
+    source:
+      "(?:\\.github/workflows/.*|\\.circleci/.*|\\.buildkite/.*|bitbucket-pipelines\\.ya?ml|\\.gitlab-ci\\.ya?ml)",
+    matches:
+      /^(?:\.github\/workflows\/.*|\.circleci\/.*|\.buildkite\/.*|bitbucket-pipelines\.ya?ml|\.gitlab-ci\.ya?ml)$/i,
     search: "(?:test|pytest|vitest|jest|mocha)",
   },
   "CI-03": {
-    source: "(?:\\.github/workflows/|\\.circleci/|\\.buildkite/)",
-    matches: /^(?:\.github\/workflows\/|\.circleci\/|\.buildkite\/)/i,
+    source:
+      "(?:\\.github/workflows/.*|\\.circleci/.*|\\.buildkite/.*|bitbucket-pipelines\\.ya?ml|\\.gitlab-ci\\.ya?ml)",
+    matches:
+      /^(?:\.github\/workflows\/.*|\.circleci\/.*|\.buildkite\/.*|bitbucket-pipelines\.ya?ml|\.gitlab-ci\.ya?ml)$/i,
     search: "(?:ruff|eslint|biome|mypy|tsc|pyright|lint|typecheck)",
   },
   "CI-04": {

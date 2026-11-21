@@ -67,6 +67,50 @@ function select(
 }
 
 describe("documentation context selection", () => {
+  it("prioritizes selected paths and immediate import neighbors in the bounded graph summary", () => {
+    const graphFiles = Array.from({ length: 75 }, (_, index) =>
+      file(`src/module-${String(index).padStart(2, "0")}.ts`, `export {};`),
+    );
+    graphFiles.push(file("src/z-selected.ts", 'import "./z-neighbor.js";'));
+    graphFiles.push(file("src/z-neighbor.ts", "export {};"));
+    const graph = buildRepositoryGraph(graphFiles);
+    const prompt = buildOnboardingPrompt(
+      [file("src/z-selected.ts", 'import "./z-neighbor.js";')],
+      [],
+      false,
+      graph,
+    );
+    expect(prompt).toContain("src/z-selected.ts");
+    expect(prompt).toContain("src/z-neighbor.ts");
+  });
+
+  it("shortens all selected roles within the provider limit and records every changed path", () => {
+    const roles = [
+      "root-guide",
+      "docs-entry",
+      "runtime-entry",
+      "composition-root",
+      "service-guide",
+      "spec",
+    ] as const;
+    const pack = {
+      missingSpec: false,
+      files: roles.map((role, index) => ({
+        role,
+        path: `src/file-${index}.ts`,
+        content: "x".repeat(18_000),
+        ...(role === "spec" ? { specKind: "feature" as const } : {}),
+      })),
+    };
+    const graph = buildRepositoryGraph([file("README.md", "# Guide")]);
+    const fitted = fitReadingPack(pack, [], false, graph);
+    expect(
+      buildOnboardingPrompt(fitted.files, [], false, graph).length,
+    ).toBeLessThanOrEqual(maxGenerationPromptChars);
+    expect(fitted.truncatedPaths.length).toBeGreaterThan(1);
+    expect(fitted.truncatedPaths).toContain("src/file-5.ts");
+  });
+
   it("keeps cited and service evidence, follows docs links, and skips unrelated design READMEs", () => {
     const files = [
       file("README.md", "# Project\n[Guide](docs/guide.md#setup)\n"),

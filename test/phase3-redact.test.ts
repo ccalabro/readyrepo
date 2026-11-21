@@ -75,6 +75,7 @@ describe("LLM input policy", () => {
         path.toLowerCase().split("/").at(-1)?.startsWith(".env"),
       ),
     ).toEqual([]);
+    expect(readPaths).not.toContain("src/credential-finding.ts");
     expect(files["src/token.ts"]).toContain("<redacted: matches github-token>");
     expect(JSON.stringify(result)).not.toContain(fake);
     expect(result.withheld).toEqual(

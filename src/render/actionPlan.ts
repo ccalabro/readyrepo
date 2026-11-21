@@ -1,3 +1,4 @@
+import { findingVerdict, isActionableFinding } from "../findings/assessment.js";
 import type { CrossRepoFinding, Finding } from "../findings/schema.js";
 
 export interface ActionPlanItem {
@@ -24,6 +25,7 @@ function ordered(items: ActionPlanItem[]): ActionPlanItem[] {
 }
 
 function groupKey(item: ActionPlanItem): string | null {
+  if (findingVerdict(item.finding) === "unverified") return null;
   const repo = item.repo ?? "";
   const check = item.finding.source.check;
   if (["CI-01", "CI-02", "CI-03"].includes(check)) return `${repo}:ci`;
@@ -47,7 +49,9 @@ function renderItem(item: ActionPlanItem): string {
 }
 
 export function renderActionPlan(items: ActionPlanItem[]): string[] {
-  const open = ordered(items.filter(({ finding }) => !finding.contested));
+  const open = ordered(
+    items.filter(({ finding }) => isActionableFinding(finding)),
+  );
   const grouped = new Map<string, ActionPlanItem[]>();
   const entries: Array<{ key: string; items: ActionPlanItem[] }> = [];
   for (const item of open) {
@@ -77,16 +81,29 @@ export function renderActionPlan(items: ActionPlanItem[]): string[] {
   });
 
   const lines = ["## Suggested work order"];
-  if (!entries.length) lines.push("No open, uncontested findings need action.");
+  if (!entries.length) lines.push("No actionable findings need action.");
   for (const { items: group } of entries) {
-    lines.push(`- **${titleFor(group)}**`);
-    for (const item of group) lines.push(renderItem(item));
+    const reviewOnly = group.every(
+      ({ finding }) => findingVerdict(finding) === "unverified",
+    );
+    lines.push(
+      `- **${reviewOnly ? "Review evidence before deciding" : titleFor(group)}**`,
+    );
+    for (const item of group)
+      lines.push(
+        reviewOnly
+          ? `  - ${item.finding.id} (${item.finding.severity})${item.repo ? ` (${item.repo})` : ""}: ${item.finding.title}. ${item.finding.observation}`
+          : renderItem(item),
+      );
     if (group.length > 1)
       lines.push("  - These estimates overlap; do not add them together.");
   }
 
   const quickWins = open.filter(
-    ({ finding }) => finding.days && finding.days.high <= 0.5,
+    ({ finding }) =>
+      findingVerdict(finding) === "supported" &&
+      finding.days &&
+      finding.days.high <= 0.5,
   );
   lines.push("", "## Quick wins");
   if (!quickWins.length)

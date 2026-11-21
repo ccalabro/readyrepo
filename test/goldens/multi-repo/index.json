@@ -1,9 +1,9 @@
 {
-  "schemaVersion": "1.0",
+  "schemaVersion": "1.1",
   "tool": {
     "name": "readyrepo",
     "version": "0.1.0",
-    "mappingVersion": "2"
+    "mappingVersion": "3"
   },
   "company": "readyrepo-phase1-fixtures",
   "generatedAt": "2026-10-31T00:00:00.000Z",
@@ -31,7 +31,8 @@
         "Critical": 0,
         "High": 0,
         "Medium": 2,
-        "Low": 9
+        "Low": 7,
+        "rejected": 3
       },
       "status": "ok"
     },
@@ -58,7 +59,8 @@
         "Critical": 0,
         "High": 2,
         "Medium": 9,
-        "Low": 11
+        "Low": 8,
+        "rejected": 3
       },
       "status": "ok"
     },
@@ -85,7 +87,8 @@
         "Critical": 0,
         "High": 5,
         "Medium": 6,
-        "Low": 12
+        "Low": 9,
+        "rejected": 3
       },
       "status": "ok"
     }

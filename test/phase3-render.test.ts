@@ -9,6 +9,7 @@ import {
 } from "../src/llm/repositoryGraph.js";
 import {
   renderAgentAdditions,
+  renderGenerationRecord,
   renderOnboardingDocs,
 } from "../src/render/onboarding.js";
 
@@ -120,7 +121,15 @@ describe("onboarding renderers", () => {
         whoToAsk: "Ask the maintainer listed in the repository.",
         decisions: [],
       },
-      ["pnpm test"],
+      [
+        {
+          command: "pnpm test",
+          cwd: ".",
+          purpose: "test",
+          provenance: "documented",
+          source: { kind: "file", path: "package.json", line: 2 },
+        },
+      ],
       graph,
       selection,
       {
@@ -156,6 +165,7 @@ describe("onboarding renderers", () => {
     expect(docs.get("ONBOARDING.md")).toContain("```mermaid");
     expect(docs.has("DECISIONS.md")).toBe(false);
     expect(docs.get("GENERATED.md")).toContain("Files sent: README.md");
+    expect(docs.get("GENERATED.md")).toContain("No provider warnings");
   });
 
   it("generates architecture prose separately from the onboarding map", () => {
@@ -320,7 +330,22 @@ describe("onboarding renderers", () => {
     );
     const docs = renderOnboardingDocs(
       recorded,
-      ["pnpm install", "pnpm test"],
+      [
+        {
+          command: "pnpm install",
+          cwd: ".",
+          purpose: "setup",
+          provenance: "documented",
+          source: { kind: "file", path: "package.json", line: 1 },
+        },
+        {
+          command: "pnpm test",
+          cwd: ".",
+          purpose: "test",
+          provenance: "documented",
+          source: { kind: "file", path: "package.json", line: 2 },
+        },
+      ],
       graph,
       {
         files: [
@@ -350,6 +375,9 @@ describe("onboarding renderers", () => {
             claim: "Unsupported claim",
             reason: "path does not exist: fake.ts",
           },
+        ],
+        warnings: [
+          { type: "other", message: "Provider used a compatibility feature." },
         ],
       },
     );
@@ -394,6 +422,26 @@ describe("onboarding renderers", () => {
       ...[...docs].map(([path, value]) => [`docs/${path}`, value] as const),
       ...[...agents].map(([path, value]) => [`agents/${path}`, value] as const),
     ]);
+    const generationRecord = docs.get("GENERATED.md") ?? "";
+    expect(generationRecord).toContain("Claims dropped: 1");
+    expect(generationRecord).toContain("Provider warnings: 1");
+    expect(generationRecord).toContain(
+      "Provider used a compatibility feature.",
+    );
+    expect(generationRecord).toContain("## Dropped claims");
+    expect(generationRecord).toContain("## Provider warnings");
+    expect(
+      renderGenerationRecord({
+        version: "0.1.0",
+        date: "2026-11-02",
+        provider: "openai",
+        model: "fixture-model",
+        inputTokens: 1,
+        outputTokens: 1,
+        files: [],
+        dropped: [],
+      }),
+    ).toContain("No provider warnings");
     const root = "test/goldens/phase3";
     for (const [path, value] of outputs) {
       const destination = join(root, path);

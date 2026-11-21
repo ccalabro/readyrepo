@@ -1,0 +1,8 @@
+[tasks.test]
+run = "uv run pytest tests"
+
+[tasks.lint]
+run = "uv run ruff format --check ."
+
+[tasks.typecheck]
+run = "uv run mypy src/domain src/application"

@@ -1,0 +1,6 @@
+{
+  "name": "fixture-frontend",
+  "scripts": {
+    "test": "vitest run"
+  }
+}

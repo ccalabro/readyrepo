@@ -12,8 +12,10 @@ import {
   renderCrossRepoNotes,
   renderCrossRepoVerification,
 } from "./cross/render.js";
+import { discoverCommands } from "./facts/commands.js";
 import { createRepoContext, type RepoContext } from "./facts/repoContext.js";
 import { getRepoMetadata, RepositoryReadError } from "./facts/repoFacts.js";
+import { isActionableFinding } from "./findings/assessment.js";
 import {
   crossRepoDocumentSchema,
   type FindingsDocument,
@@ -33,15 +35,18 @@ import {
 } from "./llm/context.js";
 import {
   buildOnboardingPrompt,
+  filterSupportedFirstTasks,
   fitReadingPack,
   generateOnboardingContent,
 } from "./llm/docs.js";
 import {
   buildWorkPlanPrompt,
+  findingsForAvailablePlanContext,
   generateWorkPlan,
   selectWorkPlanFiles,
   selectWorkPlanPaths,
   toVerifiableWorkPlan,
+  validateWorkPlanAssessments,
   verifiedWorkPlanSchema,
 } from "./llm/plan.js";
 import {
@@ -70,7 +75,6 @@ import { renderCombinedSummary } from "./render/combinedSummary.js";
 import { renderConsole } from "./render/console.js";
 import { renderNotes } from "./render/notes.js";
 import {
-  commandLinesFromAgentFile,
   renderAgentAdditions,
   renderGenerationRecord,
   renderOnboardingDocs,
@@ -273,8 +277,10 @@ async function writeTargetOutput(
 }
 
 function counts(document: FindingsDocument) {
-  const result = { Critical: 0, High: 0, Medium: 0, Low: 0 };
-  for (const finding of document.findings) result[finding.severity] += 1;
+  const result = { Critical: 0, High: 0, Medium: 0, Low: 0, rejected: 0 };
+  for (const finding of document.findings)
+    if (isActionableFinding(finding)) result[finding.severity] += 1;
+    else result.rejected += 1;
   return result;
 }
 
@@ -383,7 +389,7 @@ async function runScan(
 
   const crossFindings = multi
     ? crossRepoDocumentSchema.parse({
-        schemaVersion: "1.0",
+        schemaVersion: "1.1",
         findings: await buildCrossRepoFindings(
           successes.map(({ target, context, document }) => ({
             name: target.name,
@@ -403,14 +409,16 @@ async function runScan(
           ...crossFindings,
         ].some(
           (finding) =>
-            finding.severity === "Critical" ||
-            (options.failOn === "high" && finding.severity === "High"),
+            (isActionableFinding(finding) && finding.severity === "Critical") ||
+            (isActionableFinding(finding) &&
+              options.failOn === "high" &&
+              finding.severity === "High"),
         )
       ? 1
       : 0;
   if (multi) {
     const index: IndexDocument = indexSchema.parse({
-      schemaVersion: "1.0",
+      schemaVersion: "1.1",
       tool: { name: "readyrepo", version, mappingVersion },
       ...(selection.company ? { company: selection.company } : {}),
       generatedAt: new Date().toISOString(),
@@ -427,13 +435,18 @@ async function runScan(
       })),
       crossRepo: {
         counts: {
-          High: crossFindings.filter((finding) => finding.severity === "High")
-            .length,
-          Medium: crossFindings.filter(
-            (finding) => finding.severity === "Medium",
+          High: crossFindings.filter(
+            (finding) =>
+              finding.severity === "High" && isActionableFinding(finding),
           ).length,
-          Low: crossFindings.filter((finding) => finding.severity === "Low")
-            .length,
+          Medium: crossFindings.filter(
+            (finding) =>
+              finding.severity === "Medium" && isActionableFinding(finding),
+          ).length,
+          Low: crossFindings.filter(
+            (finding) =>
+              finding.severity === "Low" && isActionableFinding(finding),
+          ).length,
         },
       },
       errors,
@@ -444,7 +457,7 @@ async function runScan(
     if (selected.has("json")) {
       await writeFile(
         resolve(out, "cross-repo.json"),
-        json({ schemaVersion: "1.0", findings: crossFindings }),
+        json({ schemaVersion: "1.1", findings: crossFindings }),
       );
     }
     if (selected.has("md")) {
@@ -559,22 +572,40 @@ async function runPlan(
     credentialFindingPaths(scanned.document.findings, paths),
     planPaths,
   );
+  const discoveredCommands = await discoverCommands(scanned.context);
+  const commandsFor = (files: typeof eligibleFiles.files) =>
+    discoveredCommands.filter((command) =>
+      files.some((file) => file.path === command.source.path),
+    );
+  const buildPrompt = (files: typeof eligibleFiles.files) => {
+    const findings = findingsForAvailablePlanContext(
+      scanned.document.findings,
+      files,
+    );
+    return resolved.via === "agent"
+      ? renderWorkPlanAgentPrompt(
+          scanned.document.repo.name,
+          files,
+          findings,
+          commandsFor(files),
+        )
+      : buildWorkPlanPrompt(files, findings, commandsFor(files));
+  };
   const planFiles = selectWorkPlanFiles(
     eligibleFiles.files,
     scanned.document.findings,
+    buildPrompt,
   );
   if (!planFiles.length)
     throw new Error(
       "No eligible repository files were found for planning. Check the sendAllowlist configuration or add a README or project manifest.",
     );
-  const prompt =
-    resolved.via === "agent"
-      ? renderWorkPlanAgentPrompt(
-          scanned.document.repo.name,
-          planFiles,
-          scanned.document.findings,
-        )
-      : buildWorkPlanPrompt(planFiles, scanned.document.findings);
+  const planFindings = findingsForAvailablePlanContext(
+    scanned.document.findings,
+    planFiles,
+  );
+  const planCommands = commandsFor(planFiles);
+  const prompt = buildPrompt(planFiles);
   const tokenEstimate = Math.ceil(prompt.length / 4);
   io.stdout(
     `Files included in ${resolved.via === "agent" ? "agent prompt" : "provider input"} (${planFiles.length}):\n`,
@@ -626,7 +657,8 @@ async function runPlan(
     const result = await generateWorkPlan(
       provider,
       planFiles,
-      scanned.document.findings,
+      planFindings,
+      planCommands,
     );
     const verified = await verifyCitations(
       redactModelOutput(toVerifiableWorkPlan(result.output)),
@@ -653,13 +685,21 @@ async function runPlan(
       );
       return 2;
     }
+    const assessmentValidated = validateWorkPlanAssessments(
+      parsed.data,
+      planFindings,
+    );
     await mkdir(planOut, { recursive: true });
-    const plan = renderWorkPlan(parsed.data, {
-      repo: scanned.document.repo.name,
-      commit: scanned.document.repo.commit,
-      provider: providerName,
-      model,
-    });
+    const plan = renderWorkPlan(
+      assessmentValidated.plan,
+      {
+        repo: scanned.document.repo.name,
+        commit: scanned.document.repo.commit,
+        provider: providerName,
+        model,
+      },
+      planFindings,
+    );
     await writeFile(resolve(planOut, "work-plan.md"), `${plan}\n`);
     await writeFile(
       resolve(planOut, "WORK_PLAN_GENERATED.md"),
@@ -671,9 +711,19 @@ async function runPlan(
         `- Commit: ${scanned.document.repo.commit}`,
         `- Input tokens: ${result.usage.inputTokens ?? tokenEstimate}`,
         `- Output tokens: ${result.usage.outputTokens ?? 0}`,
+        `- Provider warnings: ${result.warnings.length}`,
+        ...(result.warnings.length
+          ? result.warnings.map(
+              ({ type, message }) => `  - ${type}: ${message}`,
+            )
+          : ["- No provider warnings"]),
         `- Files sent: ${planFiles.map(({ path }) => `\`${path}\``).join(", ") || "none"}`,
         `- Evidence claims dropped: ${verified.dropped.length}`,
         ...verified.dropped.map(
+          ({ claim, reason }) => `  - ${claim}: ${reason}`,
+        ),
+        `- Unsupported plan tasks dropped: ${assessmentValidated.dropped.length}`,
+        ...assessmentValidated.dropped.map(
           ({ claim, reason }) => `  - ${claim}: ${reason}`,
         ),
       ].join("\n")}\n`,
@@ -868,6 +918,8 @@ async function runAgentPrompt(
     io.stdout("Reading order:\n");
     for (const file of pack.files) io.stdout(`- ${file.role}: ${file.path}\n`);
     if (pack.missingSpec) io.stdout("No primary spec was found.\n");
+    if (pack.missingRuntime)
+      io.stdout("No credible runtime entry was found.\n");
     io.stdout(`Prompt destination: ${destination}\n`);
     return 0;
   }
@@ -1041,6 +1093,8 @@ async function runLlmGeneration(
       io.stdout(`- ${file.role}: ${file.path} (${state})\n`);
     }
     if (readingPack.missingSpec) io.stdout("No primary spec was found.\n");
+    if (readingPack.missingRuntime)
+      io.stdout("No credible runtime entry was found.\n");
   } else {
     for (const file of inputFiles) io.stdout(`- ${file.path}\n`);
   }
@@ -1070,6 +1124,7 @@ async function runLlmGeneration(
 
   let generated: Map<string, string>;
   let tokens = { inputTokens: tokenEstimate, outputTokens: 0 };
+  let providerWarnings: Array<{ type: string; message: string }> = [];
   let dropped: Awaited<ReturnType<typeof verifyCitations>>["dropped"] = [];
   try {
     if (kind === "agents") {
@@ -1079,6 +1134,7 @@ async function runLlmGeneration(
         baseAgents,
         scanned.document.findings,
       );
+      providerWarnings = result.warnings;
       const verified = await verifyCitations(
         omitMissingCitationLines(redactModelOutput(result.output)),
         context,
@@ -1111,6 +1167,7 @@ async function runLlmGeneration(
         Boolean((options as DocsOptions).decisions),
         repositoryGraph,
       );
+      providerWarnings = result.warnings;
       const safeOutput = redactModelOutput(result.output);
       if (!(options as DocsOptions).decisions) safeOutput.decisions = [];
       const normalizedOutput = omitMissingCitationLines(safeOutput);
@@ -1118,6 +1175,7 @@ async function runLlmGeneration(
         normalizedOutput,
         context,
         scanned.document.findings.map(({ id }) => id),
+        { allowComponentDirectories: true },
       );
       dropped = verified.dropped;
       const validated = onboardingSchema.safeParse(verified.value);
@@ -1136,9 +1194,19 @@ async function runLlmGeneration(
         );
         return 2;
       }
+      const firstTasks = filterSupportedFirstTasks(
+        validated.data.firstTasks,
+        scanned.document.findings,
+      );
+      dropped = [...dropped, ...firstTasks.dropped];
       generated = renderOnboardingDocs(
-        validated.data,
-        commandLinesFromAgentFile(baseAgents.get("AGENTS.md") ?? ""),
+        { ...validated.data, firstTasks: firstTasks.tasks },
+        (await discoverCommands(context)).filter(
+          (item) =>
+            ["setup", "test", "lint", "format", "typecheck", "build"].includes(
+              item.purpose,
+            ) && item.provenance === "documented",
+        ),
         repositoryGraph,
         documentationSelection,
         {
@@ -1150,7 +1218,9 @@ async function runLlmGeneration(
           outputTokens: result.usage.outputTokens ?? 0,
           files: inputFiles.map(({ path }) => path),
           dropped,
+          warnings: providerWarnings,
         },
+        scanned.document.findings,
       );
       tokens = {
         inputTokens: result.usage.inputTokens ?? tokenEstimate,
@@ -1172,6 +1242,7 @@ async function runLlmGeneration(
     ...tokens,
     files: inputFiles.map(({ path }) => path),
     dropped,
+    warnings: providerWarnings,
   });
   generated.delete("GENERATED.md");
   const outputRoot = resolve(
@@ -1301,7 +1372,16 @@ async function runExplain(
       io.stderr(`Finding '${id}' was not found in the output directory.\n`);
       return 2;
     }
-    const lines = [finding.title, finding.observation, "Evidence:"];
+    const lines = [finding.title, finding.observation];
+    if (finding.assessment) {
+      lines.push(
+        `Assessment: ${finding.assessment.verdict}`,
+        `Assessment reason: ${finding.assessment.reason}`,
+      );
+      for (const item of finding.assessment.evidence)
+        lines.push(`Assessment evidence: ${JSON.stringify(item)}`);
+    }
+    lines.push("Evidence:");
     for (const item of finding.evidence)
       lines.push(`- ${JSON.stringify(item)}`);
     lines.push(

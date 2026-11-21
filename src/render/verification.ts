@@ -1,3 +1,4 @@
+import { findingVerdict } from "../findings/assessment.js";
 import type { EvidenceItem, FindingsDocument } from "../findings/schema.js";
 
 function escapeCell(value: string): string {
@@ -30,8 +31,8 @@ export function renderVerification(document: FindingsDocument): string {
     `Versions: readyrepo ${document.tool.version}; ${scannerVersions}`,
     "Run commands from the repo root.",
     "",
-    "| # | Claim | Where | Command / file | Result |",
-    "|---|---|---|---|---|",
+    "| # | Claim | Where | Status | Command / file | Result |",
+    "|---|---|---|---|---|---|",
   ];
   let number = 0;
   for (const finding of document.findings) {
@@ -39,7 +40,20 @@ export function renderVerification(document: FindingsDocument): string {
       number += 1;
       const [command, result] = commandAndResult(evidence);
       lines.push(
-        `| ${number} | ${escapeCell(finding.title)} | ${finding.id} | ${escapeCell(command)} | ${escapeCell(result)} |`,
+        `| ${number} | ${escapeCell(finding.title)} | ${finding.id} | ${findingVerdict(finding)} | ${escapeCell(command)} | ${escapeCell(result)} |`,
+      );
+    }
+    for (const evidence of finding.assessment?.evidence ?? []) {
+      number += 1;
+      const [command, result] = commandAndResult(evidence);
+      lines.push(
+        `| ${number} | ${escapeCell(`${finding.title} assessment`)} | ${finding.id} | ${findingVerdict(finding)} | ${escapeCell(command)} | ${escapeCell(result)} |`,
+      );
+    }
+    if (finding.assessment) {
+      number += 1;
+      lines.push(
+        `| ${number} | ${escapeCell(`${finding.title} assessment reason`)} | ${finding.id} | ${findingVerdict(finding)} | assessment | ${escapeCell(finding.assessment.reason)} |`,
       );
     }
   }
@@ -48,7 +62,7 @@ export function renderVerification(document: FindingsDocument): string {
       number += 1;
       const [command, result] = commandAndResult(evidence);
       lines.push(
-        `| ${number} | ${escapeCell(strength.title)} | strength | ${escapeCell(command)} | ${escapeCell(result)} |`,
+        `| ${number} | ${escapeCell(strength.title)} | strength | supported | ${escapeCell(command)} | ${escapeCell(result)} |`,
       );
     }
   }
@@ -68,8 +82,8 @@ export function renderCombinedVerification(
     `Versions: readyrepo ${first?.tool.version ?? "0.1.0"}; ${first?.scanners.map((scanner) => `${scanner.id} ${scanner.version}`).join(", ") ?? ""}`,
     "Run each command from the root of the repo named in Where.",
     "",
-    "| # | Claim | Where | Command / file | Result |",
-    "|---|---|---|---|---|",
+    "| # | Claim | Where | Status | Command / file | Result |",
+    "|---|---|---|---|---|---|",
   ];
   let number = 0;
   for (const { name, document } of entries) {
@@ -78,7 +92,20 @@ export function renderCombinedVerification(
         number += 1;
         const [command, result] = commandAndResult(evidence);
         lines.push(
-          `| ${number} | ${escapeCell(finding.title)} | ${escapeCell(`${name} · ${finding.id}`)} | ${escapeCell(command)} | ${escapeCell(result)} |`,
+          `| ${number} | ${escapeCell(finding.title)} | ${escapeCell(`${name} · ${finding.id}`)} | ${findingVerdict(finding)} | ${escapeCell(command)} | ${escapeCell(result)} |`,
+        );
+      }
+      for (const evidence of finding.assessment?.evidence ?? []) {
+        number += 1;
+        const [command, result] = commandAndResult(evidence);
+        lines.push(
+          `| ${number} | ${escapeCell(`${finding.title} assessment`)} | ${escapeCell(`${name} · ${finding.id}`)} | ${findingVerdict(finding)} | ${escapeCell(command)} | ${escapeCell(result)} |`,
+        );
+      }
+      if (finding.assessment) {
+        number += 1;
+        lines.push(
+          `| ${number} | ${escapeCell(`${finding.title} assessment reason`)} | ${escapeCell(`${name} · ${finding.id}`)} | ${findingVerdict(finding)} | assessment | ${escapeCell(finding.assessment.reason)} |`,
         );
       }
     }
@@ -87,7 +114,7 @@ export function renderCombinedVerification(
         number += 1;
         const [command, result] = commandAndResult(evidence);
         lines.push(
-          `| ${number} | ${escapeCell(strength.title)} | ${escapeCell(`${name} · strength`)} | ${escapeCell(command)} | ${escapeCell(result)} |`,
+          `| ${number} | ${escapeCell(strength.title)} | ${escapeCell(`${name} · strength`)} | supported | ${escapeCell(command)} | ${escapeCell(result)} |`,
         );
       }
     }

@@ -129,12 +129,22 @@ describe("cross-repo renderers", () => {
       source: { scanner: "harness-score", check },
       remediation: "Add CI",
       contested: null,
+      assessment: {
+        verdict: "supported" as const,
+        reason: "The scoped repository inventory confirms the missing check.",
+        evidence: [{ kind: "file" as const, path: "README.md", line: 1 }],
+      },
     });
     api.findings.push(makeCiFinding("API-CI-01", "CI-01"));
     api.findings.push(makeCiFinding("API-CI-02", "CI-02"));
     web.findings.push(makeCiFinding("WEB-CI-01", "CI-01"));
     web.findings.push({
       ...makeCiFinding("WEB-QUICK", "CTX-01"),
+      assessment: {
+        verdict: "supported" as const,
+        reason: "The scoped repository inventory confirms the finding.",
+        evidence: [{ kind: "file" as const, path: "README.md", line: 1 }],
+      },
       days: { low: 0, high: 0.5 },
     });
 

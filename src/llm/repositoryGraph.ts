@@ -1,4 +1,5 @@
 import { dirname, posix } from "node:path";
+import { isGeneratedFilePath, isTestPath } from "../facts/pathPolicy.js";
 import type { SendableFile } from "./redact.js";
 
 export type GraphFileCategory =
@@ -38,22 +39,6 @@ export interface RepositoryGraph {
   edges: GraphEdge[];
   serviceCandidates: ServiceCandidate[];
 }
-
-const generatedDirectoryNames = new Set([
-  ".next",
-  ".nuxt",
-  ".output",
-  ".svelte-kit",
-  ".turbo",
-  "build",
-  "coverage",
-  "dist",
-  "generated",
-  "node_modules",
-  "out",
-  "target",
-  "vendor",
-]);
 
 const manifestNames = new Set([
   "cargo.toml",
@@ -108,33 +93,21 @@ const serviceIndicators = [
   { name: "Azure", pattern: /(?<![A-Z0-9])azure(?![A-Z0-9])/i },
 ];
 
-function isGeneratedPath(path: string): boolean {
-  const segments = path.toLowerCase().split("/");
-  return (
-    segments.some((segment) => generatedDirectoryNames.has(segment)) ||
-    segments.some(
-      (segment) => segment === "__pycache__" || segment === ".venv",
-    ) ||
-    /(?:\.generated|\.min)\.[^.]+$/i.test(path)
-  );
-}
+const isGeneratedPath = isGeneratedFilePath;
 
 function isEnvironmentFilePath(path: string): boolean {
   return (path.split("/").at(-1) ?? path).toLowerCase().startsWith(".env");
 }
 
-function isTestPath(path: string): boolean {
+function isRepositoryTestPath(path: string): boolean {
   if (/^specs\/(?:.*\/)?spec\.md$/i.test(path)) return false;
-  return (
-    /^(?:test|tests|__tests__)\//i.test(path) ||
-    /(?:^|[/.])(?:test|spec)\.[^.]+$/i.test(path)
-  );
+  return isTestPath(path);
 }
 
 function fileCategory(path: string): GraphFileCategory {
   const name = path.split("/").at(-1)?.toLowerCase() ?? path.toLowerCase();
   const extension = posix.extname(name);
-  if (isTestPath(path)) return "test";
+  if (isRepositoryTestPath(path)) return "test";
   if ([".md", ".mdx", ".rst", ".adoc"].includes(extension)) return "docs";
   if (
     manifestNames.has(name) ||
@@ -434,13 +407,21 @@ function discoverServiceCandidates(files: SendableFile[]): ServiceCandidate[] {
     if (isGeneratedPath(file.path)) continue;
     for (const [index, line] of file.content.split(/\r?\n/).entries()) {
       for (const indicator of serviceIndicators) {
-        const signal = serviceSignal(
+        const rawSignal = serviceSignal(
           file.path,
           line,
           indicator.name.toUpperCase(),
           indicator.pattern,
         );
-        if (!signal) continue;
+        if (!rawSignal) continue;
+        const category = fileCategory(file.path);
+        const reviewOnly =
+          category === "test" ||
+          !["source", "config", "manifest"].includes(category) ||
+          /^(?:\.github|\.claude|\.cursor|\.agents|scripts|tools|bin)\//i.test(
+            file.path,
+          );
+        const signal = reviewOnly ? `reference-only: ${rawSignal}` : rawSignal;
         const service = candidates.get(indicator.name) ?? new Map();
         const evidence = {
           path: file.path,
@@ -723,7 +704,7 @@ export function renderRepositoryModuleDiagram(graph: RepositoryGraph): string {
         : []),
     ];
     lines.push(
-      `  ${ids.get(link.source.id)} -->|${labels.join("; ")}| ${ids.get(link.destination.id)}`,
+      `  ${ids.get(link.source.id)} -->|"${labels.join("; ")}"| ${ids.get(link.destination.id)}`,
     );
   }
   if (!connections.length)

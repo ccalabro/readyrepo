@@ -24,6 +24,10 @@ function safeClaim(value: unknown): string {
     const text = (value as { text?: unknown }).text;
     if (typeof text === "string") return redactText(text).slice(0, 180);
   }
+  if (value && typeof value === "object" && "name" in value && "path" in value)
+    return redactText(
+      `${String((value as { name: unknown }).name)}: ${String((value as { path: unknown }).path)}`,
+    ).slice(0, 180);
   return "Unverified generated claim";
 }
 
@@ -32,10 +36,17 @@ async function verifyNode(
   context: RepoContext,
   files: Set<string>,
   findingIds: Set<string>,
+  componentDirectories: Set<string>,
+  propertyPath: string[] = [],
 ): Promise<CheckResult> {
   if (Array.isArray(value)) {
     const entries = await Promise.all(
-      value.map((item) => verifyNode(item, context, files, findingIds)),
+      value.map((item, index) =>
+        verifyNode(item, context, files, findingIds, componentDirectories, [
+          ...propertyPath,
+          String(index),
+        ]),
+      ),
     );
     return {
       value: entries.filter((entry) => entry.valid).map((entry) => entry.value),
@@ -46,26 +57,82 @@ async function verifyNode(
 
   const item = value as Record<string, unknown>;
   if (typeof item.path === "string") {
-    if (isAbsolute(item.path) || item.path.split(/[\\/]/).includes(".."))
-      return { value, valid: false, reason: "path is outside the repository" };
-    if (!files.has(item.path))
-      return {
-        value,
-        valid: false,
-        reason: `path does not exist: ${item.path}`,
-      };
-    if (item.line !== undefined) {
-      const text = await context.readText(item.path);
-      if (
-        !Number.isInteger(item.line) ||
-        (item.line as number) < 1 ||
-        (item.line as number) > (text?.split(/\r?\n/).length ?? 0)
-      )
+    const componentPath =
+      propertyPath.length === 2 &&
+      propertyPath[0] === "components" &&
+      propertyPath[1] !== undefined;
+    if (componentPath && componentDirectories.size > 0) {
+      const rawPath = item.path;
+      if (files.has(rawPath)) {
+        if (item.line !== undefined) {
+          const text = await context.readText(rawPath);
+          if (
+            !Number.isInteger(item.line) ||
+            (item.line as number) < 1 ||
+            (item.line as number) > (text?.split(/\r?\n/).length ?? 0)
+          )
+            return {
+              value,
+              valid: false,
+              reason: `line does not exist: ${rawPath}:${String(item.line)}`,
+            };
+        }
+      } else {
+        if (
+          rawPath === "." ||
+          isAbsolute(rawPath) ||
+          rawPath.includes("\\") ||
+          rawPath.split("/").includes("..")
+        )
+          return {
+            value,
+            valid: false,
+            reason: "component path must be an in-scope repository directory",
+          };
+        const canonical = rawPath
+          .split("/")
+          .filter((part) => part && part !== ".")
+          .join("/");
+        if (!canonical || !componentDirectories.has(canonical))
+          return {
+            value,
+            valid: false,
+            reason: `component directory does not exist in scope: ${rawPath}`,
+          };
+        if (item.line !== undefined)
+          return {
+            value,
+            valid: false,
+            reason: `component directory cannot have a line citation: ${rawPath}`,
+          };
+        item.path = canonical;
+      }
+    } else {
+      if (isAbsolute(item.path) || item.path.split(/[\\/]/).includes(".."))
         return {
           value,
           valid: false,
-          reason: `line does not exist: ${item.path}:${String(item.line)}`,
+          reason: "path is outside the repository",
         };
+      if (!files.has(item.path))
+        return {
+          value,
+          valid: false,
+          reason: `path does not exist: ${item.path}`,
+        };
+      if (item.line !== undefined) {
+        const text = await context.readText(item.path);
+        if (
+          !Number.isInteger(item.line) ||
+          (item.line as number) < 1 ||
+          (item.line as number) > (text?.split(/\r?\n/).length ?? 0)
+        )
+          return {
+            value,
+            valid: false,
+            reason: `line does not exist: ${item.path}:${String(item.line)}`,
+          };
+      }
     }
   }
   if (typeof item.command === "string") {
@@ -105,14 +172,28 @@ async function verifyNode(
     if (key === "sources" && Array.isArray(child)) {
       const sources: unknown[] = [];
       for (const source of child) {
-        const checked = await verifyNode(source, context, files, findingIds);
+        const checked = await verifyNode(
+          source,
+          context,
+          files,
+          findingIds,
+          componentDirectories,
+          [...propertyPath, key, String(sources.length)],
+        );
         if (checked.valid) sources.push(checked.value);
         else invalidSourceReason ??= checked.reason;
       }
       output[key] = sources;
       continue;
     }
-    const checked = await verifyNode(child, context, files, findingIds);
+    const checked = await verifyNode(
+      child,
+      context,
+      files,
+      findingIds,
+      componentDirectories,
+      [...propertyPath, key],
+    );
     output[key] = checked.value;
   }
   if (
@@ -150,8 +231,18 @@ export async function verifyCitations<T>(
   value: T,
   context: RepoContext,
   validFindingIds: string[],
+  options: { allowComponentDirectories?: boolean } = {},
 ): Promise<CitationVerification<T>> {
-  const files = new Set(await context.listFiles());
+  const fileList = await context.listFiles();
+  const files = new Set(fileList);
+  const componentDirectories = new Set<string>();
+  if (options.allowComponentDirectories) {
+    for (const file of fileList) {
+      const parts = file.split("/");
+      for (let index = 1; index < parts.length; index += 1)
+        componentDirectories.add(parts.slice(0, index).join("/"));
+    }
+  }
   const findingIds = new Set(validFindingIds);
   const dropped: DroppedClaim[] = [];
 
@@ -159,7 +250,13 @@ export async function verifyCitations<T>(
     if (Array.isArray(input)) {
       const output: unknown[] = [];
       for (const item of input) {
-        const checked = await verifyNode(item, context, files, findingIds);
+        const checked = await verifyNode(
+          item,
+          context,
+          files,
+          findingIds,
+          componentDirectories,
+        );
         if (!checked.valid)
           dropped.push({
             claim: safeClaim(item),
@@ -173,10 +270,44 @@ export async function verifyCitations<T>(
     const output: Record<string, unknown> = {};
     for (const [key, child] of Object.entries(input)) {
       if (Array.isArray(child)) {
-        output[key] = await verifyTopLevel(child);
+        if (key === "components" && options.allowComponentDirectories) {
+          const components: unknown[] = [];
+          const seenPaths = new Set<string>();
+          for (const item of child) {
+            const checked = await verifyNode(
+              item,
+              context,
+              files,
+              findingIds,
+              componentDirectories,
+              [key, String(components.length)],
+            );
+            if (!checked.valid) {
+              dropped.push({
+                claim: safeClaim(item),
+                reason: redactText(
+                  checked.reason ?? "invalid component directory",
+                ),
+              });
+              continue;
+            }
+            const path = (checked.value as { path?: unknown }).path;
+            if (typeof path === "string" && seenPaths.has(path)) continue;
+            if (typeof path === "string") seenPaths.add(path);
+            components.push(checked.value);
+          }
+          output[key] = components;
+        } else output[key] = await verifyTopLevel(child);
         continue;
       }
-      const checked = await verifyNode(child, context, files, findingIds);
+      const checked = await verifyNode(
+        child,
+        context,
+        files,
+        findingIds,
+        componentDirectories,
+        [key],
+      );
       if (!checked.valid) {
         dropped.push({
           claim: safeClaim(child),

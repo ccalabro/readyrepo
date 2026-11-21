@@ -162,7 +162,7 @@ describe("repository graph", () => {
       to: "dashboard/backend/urls.py",
       kind: "http-api",
     });
-    expect(diagram).toContain("HTTP API heuristic");
+    expect(diagram).toContain('-->|"HTTP API heuristic (1)"|');
     expect(diagram).not.toContain("package dependencies");
     expect(diagram).not.toContain("import links");
   });
@@ -298,5 +298,66 @@ describe("repository graph", () => {
 
     expect(graph.files.map(({ path }) => path)).toEqual(["README.md"]);
     expect(graph.serviceCandidates).toEqual([]);
+  });
+
+  it("filters generated paths with the shared inventory policy for array callers", () => {
+    const graph = buildRepositoryGraph([
+      file("src/main.ts", "export {};"),
+      file(".venv/lib/site.py", "source"),
+      file("readyrepo-out/findings.json", "{}"),
+      file(".claude/worktrees/copy/src/main.ts", "source"),
+      file("mybuild/app.ts", "export {};"),
+    ]);
+    expect(graph.files.map(({ path }) => path)).toEqual([
+      "src/main.ts",
+      "mybuild/app.ts",
+    ]);
+  });
+
+  it("classifies nested test and fixture paths without excluding maintained testing utilities", () => {
+    const graph = buildRepositoryGraph([
+      file("services/api/tests/base.py", "def helper(): pass"),
+      file("src/__tests__/helpers.ts", "export {};"),
+      file("fixtures/sample.py", "sample = 1"),
+      file("test_widget.py", "def test_widget(): pass"),
+      file("specs/current/spec.md", "# Feature"),
+      file("src/testing_client.py", "def connect(): pass"),
+    ]);
+    expect(
+      graph.files.find(({ path }) => path === "services/api/tests/base.py")
+        ?.category,
+    ).toBe("test");
+    expect(
+      graph.files.find(({ path }) => path === "src/__tests__/helpers.ts")
+        ?.category,
+    ).toBe("test");
+    expect(
+      graph.files.find(({ path }) => path === "fixtures/sample.py")?.category,
+    ).toBe("test");
+    expect(
+      graph.files.find(({ path }) => path === "test_widget.py")?.category,
+    ).toBe("test");
+    expect(
+      graph.files.find(({ path }) => path === "specs/current/spec.md")
+        ?.category,
+    ).toBe("docs");
+    expect(
+      graph.files.find(({ path }) => path === "src/testing_client.py")
+        ?.category,
+    ).toBe("source");
+  });
+
+  it("keeps test-only service mentions explicitly reference-only", () => {
+    const graph = buildRepositoryGraph([
+      file(
+        "test/fixtures/cloud.txt",
+        "Connect to Amazon Cognito during this test.",
+      ),
+      file("src/main.py", "def main(): pass"),
+    ]);
+    expect(
+      graph.serviceCandidates.find(({ name }) => name === "Amazon Cognito")
+        ?.evidence[0]?.signal,
+    ).toMatch(/^reference-only:/);
   });
 });

@@ -205,6 +205,39 @@ describe("Phase 1 CLI", () => {
       }),
     ).toBe(0);
     expect(explained.join("\n")).toContain(report.findings[0].title);
+    const legacyFinding = report.findings[0];
+    if (!legacyFinding) throw new Error("Scan fixture must include a finding.");
+    await writeFile(
+      join(scanOutput, "findings.json"),
+      JSON.stringify({
+        ...report,
+        schemaVersion: "1.0",
+        findings: [
+          {
+            ...legacyFinding,
+            assessment: {
+              verdict: "false-positive",
+              reason:
+                "Recorded CI evidence confirms the original lead was rejected.",
+              evidence: [
+                { kind: "file", path: ".github/workflows/ci.yml", line: 4 },
+              ],
+            },
+          },
+          ...report.findings.slice(1),
+        ],
+      }),
+    );
+    const legacyExplain: string[] = [];
+    expect(
+      await runCli(["explain", legacyFinding.id, "--out", scanOutput], {
+        stdout: (text) => legacyExplain.push(text),
+        stderr: () => {},
+      }),
+    ).toBe(0);
+    expect(legacyExplain.join("\n")).toContain("Assessment: false-positive");
+    expect(legacyExplain.join("\n")).toContain("Recorded CI evidence");
+    expect(legacyExplain.join("\n")).toContain(".github/workflows/ci.yml");
     expect(await hashTree(target)).toBe(before);
   });
 

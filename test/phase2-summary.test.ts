@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Finding, FindingsDocument } from "../src/findings/schema.js";
+import { indexSchema } from "../src/findings/schema.js";
+import { renderCombinedSummary } from "../src/render/combinedSummary.js";
 import { renderSummary } from "../src/render/summary.js";
 
 const finding = (
@@ -52,7 +54,7 @@ const base: FindingsDocument = {
 };
 
 describe("founder summary renderer", () => {
-  it("sets headline from severity, excludes contested items from priorities and cites evidence", () => {
+  it("sets headline from actionable severity, retains legacy contested leads, and cites evidence", () => {
     const output = renderSummary({
       ...base,
       findings: [
@@ -63,7 +65,7 @@ describe("founder summary renderer", () => {
     });
     expect(output).toContain("# Partly ready");
     expect(output).toContain("AIR-H1");
-    expect(output).not.toContain("Finding AIR-M1");
+    expect(output).toContain("Finding AIR-M1");
     expect(output).toContain("## Three decisions to make");
     expect(output).toContain("## Suggested work order");
     expect(output).not.toContain("30/60/90");
@@ -82,6 +84,51 @@ describe("founder summary renderer", () => {
     expect(
       renderSummary({ ...base, findings: [finding("AIR-M1", "Medium")] }),
     ).toContain("# Ready for coding agents");
+  });
+
+  it("shows dismissed High counts and findings in the combined summary", () => {
+    const rejected = {
+      ...finding("AIR-H1", "High"),
+      assessment: {
+        verdict: "false-positive" as const,
+        reason: "The active workflow runs the recorded test command.",
+        evidence: [
+          { kind: "file" as const, path: ".github/workflows/ci.yml", line: 4 },
+        ],
+      },
+    };
+    const document = { ...base, findings: [rejected] };
+    const index = indexSchema.parse({
+      schemaVersion: "1.1",
+      tool: { name: "readyrepo", version: "0.1.0", mappingVersion: "3" },
+      generatedAt: "2026-10-31T00:00:00.000Z",
+      repos: [
+        {
+          name: "example",
+          dir: "example",
+          commit: "abc123",
+          shallow: false,
+          dirty: false,
+          scanners: document.scanners,
+          counts: { Critical: 0, High: 0, Medium: 0, Low: 0, rejected: 1 },
+          status: "ok",
+        },
+      ],
+      crossRepo: { counts: { High: 0, Medium: 0, Low: 0 } },
+      errors: [],
+    });
+    const output = renderCombinedSummary(
+      index,
+      [{ name: "example", document }],
+      [],
+    );
+    expect(output).toContain("# Ready for coding agents");
+    expect(output).toContain("| 0 | 0 | 0 | 0 | 1 | Ready |");
+    expect(output).toContain("## Reviewed / dismissed findings");
+    expect(output).toContain(
+      "The active workflow runs the recorded test command.",
+    );
+    expect(output).not.toContain("Set up CI pipeline checks");
   });
 
   it("trims trailing whitespace from reported file excerpts", () => {
@@ -115,11 +162,11 @@ describe("founder summary renderer", () => {
       })),
     });
 
-    expect(output).toContain("Set up CI pipeline checks");
+    expect(output).toContain("Review evidence before deciding");
     expect(output).toContain("AIR-M2");
     expect(output).toContain("AIR-H1");
     expect(output).toContain("AIR-M3");
-    expect(output).toContain("estimates overlap");
+    expect(output).not.toContain("estimates overlap");
     expect(output).toContain("0.5–2 engineer-days");
     expect(output).toContain("2–5 engineer-days");
     expect(output).not.toContain("Days 1–30");
@@ -131,7 +178,15 @@ describe("founder summary renderer", () => {
     const output = renderSummary({
       ...base,
       findings: [
-        { ...finding("AIR-L1", "Low"), days: { low: 0, high: 0.5 } },
+        {
+          ...finding("AIR-L1", "Low"),
+          assessment: {
+            verdict: "supported",
+            reason: "Confirmed in repository facts.",
+            evidence: [{ kind: "file", path: "README.md", line: 4 }],
+          },
+          days: { low: 0, high: 0.5 },
+        },
         { ...finding("AIR-L2", "Low"), days: { low: 0.5, high: 1 } },
       ],
     });

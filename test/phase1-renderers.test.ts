@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { FindingsDocument } from "../src/findings/schema.js";
 import { renderConsole } from "../src/render/console.js";
 import { renderNotes } from "../src/render/notes.js";
+import { renderSummary } from "../src/render/summary.js";
 import {
   renderCombinedVerification,
   renderVerification,
@@ -63,10 +64,46 @@ const document: FindingsDocument = {
 };
 
 describe("review output renderers", () => {
+  it("shows rejected findings separately from actionable counts and priorities", () => {
+    const original = document.findings[0];
+    if (!original) throw new Error("Renderer fixture must include a finding.");
+    const rejected: FindingsDocument = {
+      ...document,
+      findings: [
+        {
+          ...original,
+          severity: "High",
+          assessment: {
+            verdict: "false-positive",
+            reason: "The active pipeline runs the test command.",
+            evidence: [{ kind: "file", path: ".gitlab-ci.yml", line: 8 }],
+          },
+        },
+      ],
+    };
+    const consoleOutput = renderConsole(rejected);
+    const summary = renderSummary(rejected);
+    const notes = renderNotes(rejected);
+    const verification = renderVerification(rejected);
+    expect(consoleOutput).toContain("High: 0");
+    expect(consoleOutput).toContain("Rejected: 1");
+    expect(consoleOutput).toContain("Reviewed / dismissed findings:");
+    expect(summary).toContain("# Ready for coding agents");
+    expect(summary).toContain("## Reviewed / dismissed findings");
+    expect(summary).toContain("The active pipeline runs the test command.");
+    expect(summary).not.toContain("Set up CI pipeline checks");
+    expect(notes).toContain("false-positive");
+    expect(verification).toContain("false-positive");
+    expect(verification).toContain(".gitlab-ci.yml:8");
+    expect(verification).toContain(
+      "The active pipeline runs the test command.",
+    );
+  });
+
   it("renders notes with escaped pipes, evidence, days, and a repo tag", () => {
     const lines = renderNotes(document, "web").split("\n");
     expect(lines[0]).toBe(
-      "[ai-readiness:web] CI \\| checks (contested) | .github/workflows/ci.yml:3; `rg -n 'test' .github/workflows` → (no output) | Medium | 0.5-1",
+      "[ai-readiness:web] CI \\| checks (unverified; contested) | .github/workflows/ci.yml:3; `rg -n 'test' .github/workflows` → (no output) | Medium | 0.5-1",
     );
     expect(lines[1]).toBe(
       "[ai-readiness:web] Test runner configured | pyproject.toml:12 | good shape | 0",
@@ -93,10 +130,10 @@ describe("review output renderers", () => {
     expect(output).toContain("Repository: example");
     expect(output).toContain("Commit: abc123");
     expect(output).toContain(
-      "| 1 | CI \\| checks | AIR-M1 | .github/workflows/ci.yml:3 | name: CI |",
+      "| 1 | CI \\| checks | AIR-M1 | unverified | .github/workflows/ci.yml:3 | name: CI |",
     );
     expect(output).toContain(
-      "| 2 | CI \\| checks | AIR-M1 | `rg -n 'test' .github/workflows` | (no output) |",
+      "| 2 | CI \\| checks | AIR-M1 | unverified | `rg -n 'test' .github/workflows` | (no output) |",
     );
   });
 
@@ -112,7 +149,7 @@ describe("review output renderers", () => {
     const output = renderCombinedVerification([{ name: "web", document }]);
     expect(output).toContain("Repositories:");
     expect(output).toContain(
-      "| 1 | CI \\| checks | web · AIR-M1 | .github/workflows/ci.yml:3 | name: CI |",
+      "| 1 | CI \\| checks | web · AIR-M1 | unverified | .github/workflows/ci.yml:3 | name: CI |",
     );
   });
 });

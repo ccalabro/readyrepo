@@ -1,3 +1,4 @@
+import { findingVerdict } from "../findings/assessment.js";
 import type { EvidenceItem, FindingsDocument } from "../findings/schema.js";
 
 function escapeField(value: string): string {
@@ -27,7 +28,7 @@ export function renderNotes(
 ): string {
   const tag = repoName ? `[ai-readiness:${repoName}]` : "[ai-readiness]";
   const lines = document.findings.map((finding) => {
-    const title = `${finding.title}${finding.contested ? " (contested)" : ""}`;
+    const title = `${finding.title} (${findingVerdict(finding)}${finding.contested ? "; contested" : ""})`;
     const evidence = finding.evidence.map(evidenceText).join("; ");
     const days = finding.days
       ? dayRange(finding.days.low, finding.days.high)

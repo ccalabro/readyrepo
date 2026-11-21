@@ -8,22 +8,28 @@ import { z } from "zod";
 import { type CliDependencies, runCli } from "../src/cli.js";
 import {
   buildWorkPlanPrompt,
+  findingsForAvailablePlanContext,
   selectWorkPlanFiles,
   selectWorkPlanPaths,
   toVerifiableWorkPlan,
+  validateWorkPlanAssessments,
+  type WorkPlan,
+  type WorkPlanTask,
   workPlanSchema,
 } from "../src/llm/plan.js";
 import type { ProviderName } from "../src/llm/provider.js";
 import { selectSendableFiles } from "../src/llm/redact.js";
 import { renderWorkPlan } from "../src/render/workPlan.js";
 
-const plan = {
+const plan: WorkPlan = {
   summary: "Add verification in manageable steps.",
   phases: {
     days1to30: [
       {
         title: "Add CI test workflow",
         text: "Run the existing test command on pull requests.",
+        kind: "remediate" as const,
+        schedulingReason: null,
         findingIds: ["AIR-H1"],
         days: { low: 0.5, high: 1 },
         sources: [{ path: "package.json", line: 4 }],
@@ -32,6 +38,15 @@ const plan = {
     days31to60: [],
     days61to90: [],
   },
+};
+const baseTask: WorkPlanTask = {
+  title: "Add CI test workflow",
+  text: "Run the existing test command on pull requests.",
+  kind: "remediate",
+  schedulingReason: null,
+  findingIds: ["AIR-H1"],
+  days: { low: 0.5, high: 1 },
+  sources: [{ path: "package.json", line: 4 }],
 };
 
 interface JsonSchemaNode {
@@ -71,7 +86,11 @@ async function makeRepo(): Promise<string> {
   return target;
 }
 
-function dependenciesFor(data: unknown, createProvider = vi.fn()) {
+function dependenciesFor(
+  data: unknown,
+  createProvider = vi.fn(),
+  warnings: Array<{ type: "other"; message: string }> = [],
+) {
   const provider: CliDependencies["createProvider"] = (name: ProviderName) => {
     createProvider();
     return {
@@ -90,7 +109,7 @@ function dependenciesFor(data: unknown, createProvider = vi.fn()) {
             },
             outputTokens: { total: 40, text: 40, reasoning: undefined },
           },
-          warnings: [],
+          warnings,
         },
       }),
     };
@@ -118,6 +137,178 @@ describe("optional LLM work plan", () => {
     vi.unstubAllGlobals();
     if (temporary) await rm(temporary, { recursive: true, force: true });
     temporary = undefined;
+  });
+
+  it("rejects remediation for false-positive findings and mixed assessment tasks", () => {
+    const supported = {
+      id: "AIR-H1",
+      area: "ai-readiness" as const,
+      title: "Supported gap",
+      observation: "A supported gap.",
+      severity: "High" as const,
+      status: "lead" as const,
+      evidence: [{ kind: "file" as const, path: "src/app.ts", line: 1 }],
+      reproduce: "Inspect src/app.ts",
+      source: { scanner: "readyrepo", check: "HYG-01" },
+      remediation: "Fix the gap.",
+      contested: null,
+      assessment: {
+        verdict: "supported" as const,
+        reason: "Static evidence confirms the gap.",
+        evidence: [{ kind: "file" as const, path: "src/app.ts", line: 1 }],
+      },
+    };
+    const falsePositive = {
+      ...supported,
+      id: "AIR-H2",
+      title: "Rejected gap",
+      assessment: {
+        verdict: "false-positive" as const,
+        reason: "The checked-in workflow runs the test command.",
+        evidence: [{ kind: "file" as const, path: ".gitlab-ci.yml", line: 1 }],
+      },
+    };
+    const task = {
+      ...baseTask,
+      findingIds: ["AIR-H1", "AIR-H2"],
+    };
+    const validated = validateWorkPlanAssessments(
+      { ...plan, phases: { ...plan.phases, days1to30: [task] } },
+      [supported, falsePositive],
+    );
+    const supportedOnly = validateWorkPlanAssessments(
+      {
+        ...plan,
+        phases: {
+          ...plan.phases,
+          days1to30: [{ ...task, findingIds: ["AIR-H1"] }],
+        },
+      },
+      [supported],
+    );
+    expect(validated.plan.phases.days1to30).toEqual([]);
+    expect(validated.dropped[0]?.reason).toMatch(/false-positive/i);
+    expect(supportedOnly.plan.phases.days1to30).toHaveLength(1);
+  });
+
+  it("allows verify tasks for unverified findings but not remediation", () => {
+    const unverified = {
+      id: "AIR-H1",
+      area: "ai-readiness" as const,
+      title: "Unverified gap",
+      observation: "A finding needs review.",
+      severity: "High" as const,
+      status: "lead" as const,
+      evidence: [{ kind: "file" as const, path: "src/app.ts", line: 1 }],
+      reproduce: "Inspect src/app.ts",
+      source: { scanner: "readyrepo", check: "HYG-01" },
+      remediation: "Fix if confirmed.",
+      contested: null,
+    };
+    const remediation = {
+      ...baseTask,
+      findingIds: ["AIR-H1"],
+      kind: "remediate" as const,
+      assessment: { verdict: "supported" },
+    };
+    const verify = { ...remediation, kind: "verify" as const };
+    const rejected = validateWorkPlanAssessments(
+      { ...plan, phases: { ...plan.phases, days1to30: [remediation] } },
+      [unverified],
+    );
+    const accepted = validateWorkPlanAssessments(
+      { ...plan, phases: { ...plan.phases, days1to30: [verify] } },
+      [unverified],
+    );
+    expect(rejected.plan.phases.days1to30).toEqual([]);
+    expect(accepted.plan.phases.days1to30).toHaveLength(1);
+  });
+
+  it("allows policy-sensitive checks only as verification and discloses accepted later scheduling", () => {
+    const sensitive = {
+      id: "AIR-H1",
+      area: "ai-readiness" as const,
+      title: "License policy check",
+      observation: "No license file was found.",
+      severity: "High" as const,
+      status: "lead" as const,
+      evidence: [
+        {
+          kind: "absence" as const,
+          command: "find LICENSE",
+          result: "(no output)",
+        },
+      ],
+      reproduce: "Review repository policy.",
+      source: { scanner: "readyrepo", check: "HYG-05" },
+      remediation: "Add a license.",
+      contested: null,
+      assessment: {
+        verdict: "supported" as const,
+        reason: "No license file exists in the scoped inventory.",
+        evidence: [
+          {
+            kind: "absence" as const,
+            command: "find LICENSE",
+            result: "(no output)",
+          },
+        ],
+      },
+    };
+    const verifyLater = {
+      ...baseTask,
+      kind: "verify" as const,
+      findingIds: ["AIR-H1"],
+      schedulingReason: "Confirm licensing policy with the repository owner.",
+    };
+    const result = validateWorkPlanAssessments(
+      { ...plan, phases: { ...plan.phases, days31to60: [verifyLater] } },
+      [sensitive],
+    );
+    expect(result.plan.phases.days31to60).toHaveLength(1);
+  });
+
+  it("requires a scheduling reason for later windows and keeps unknown IDs fatal", () => {
+    const laterTask = {
+      ...baseTask,
+      schedulingReason: null,
+    };
+    const supported = {
+      id: "AIR-H1",
+      area: "ai-readiness" as const,
+      title: "Supported gap",
+      observation: "A supported gap.",
+      severity: "High" as const,
+      status: "lead" as const,
+      evidence: [{ kind: "file" as const, path: "src/app.ts", line: 1 }],
+      reproduce: "Inspect src/app.ts",
+      source: { scanner: "readyrepo", check: "HYG-01" },
+      remediation: "Fix the gap.",
+      contested: null,
+      assessment: {
+        verdict: "supported" as const,
+        reason: "Static evidence confirms the gap.",
+        evidence: [{ kind: "file" as const, path: "src/app.ts", line: 1 }],
+      },
+    };
+    const result = validateWorkPlanAssessments(
+      { ...plan, phases: { ...plan.phases, days31to60: [laterTask] } },
+      [supported],
+    );
+    expect(result.plan.phases.days31to60).toEqual([]);
+    expect(result.dropped[0]?.reason).toMatch(/scheduling reason/i);
+    expect(() =>
+      validateWorkPlanAssessments(
+        {
+          ...plan,
+          phases: {
+            ...plan.phases,
+            days1to30: [{ ...laterTask, findingIds: ["AIR-H9"] }],
+          },
+        },
+        [supported],
+      ),
+    ).toThrow(/unknown finding/i);
   });
 
   it("requires source citations, known finding IDs, and a 30/60/90 structure", () => {
@@ -162,6 +353,24 @@ describe("optional LLM work plan", () => {
         .items;
     expect(source.required).toContain("line");
     expect(source.properties.line).toMatchObject({ anyOf: expect.any(Array) });
+    expect(
+      workPlanSchema.safeParse({
+        ...plan,
+        phases: {
+          ...plan.phases,
+          days1to30: [{ ...baseTask, schedulingReason: null }],
+        },
+      }).success,
+    ).toBe(true);
+    expect(
+      workPlanSchema.safeParse({
+        ...plan,
+        phases: {
+          ...plan.phases,
+          days1to30: [{ ...baseTask, kind: undefined }],
+        },
+      }).success,
+    ).toBe(false);
   });
 
   it("writes an agent prompt without requiring or calling a provider", async () => {
@@ -196,6 +405,7 @@ describe("optional LLM work plan", () => {
     expect(prompt).toContain(
       "A task estimated at 2 engineer-days belongs in days 1–30 unless a real dependency requires later timing",
     );
+    expect(prompt).toContain("kind=verify for unverified findings");
   });
 
   it("keeps small API-planned workloads in the earliest justified window", () => {
@@ -264,6 +474,190 @@ describe("optional LLM work plan", () => {
     ).toBeLessThanOrEqual(6_000);
   });
 
+  it("includes assessment counterevidence and documented command provenance in the API prompt", () => {
+    const finding = {
+      id: "AIR-H1",
+      area: "ai-readiness" as const,
+      title: "CI is missing",
+      observation: "The scanner did not see active test execution.",
+      severity: "High" as const,
+      status: "lead" as const,
+      evidence: [{ kind: "file" as const, path: "package.json", line: 1 }],
+      reproduce: "Inspect package.json",
+      source: { scanner: "harness-score", check: "CI-02" },
+      remediation: "Review test automation.",
+      contested: null,
+      assessment: {
+        verdict: "false-positive" as const,
+        reason: "The pipeline invokes the repository test command.",
+        evidence: [
+          { kind: "file" as const, path: "bitbucket-pipelines.yml", line: 9 },
+        ],
+      },
+    };
+    const prompt = buildWorkPlanPrompt(
+      [],
+      [finding],
+      [
+        {
+          command: "pnpm test",
+          cwd: ".",
+          purpose: "test",
+          provenance: "documented",
+          source: { kind: "file", path: "README.md", line: 12 },
+        },
+      ],
+    );
+    expect(prompt).toContain("false-positive");
+    expect(prompt).toContain("pipeline invokes the repository test command");
+    expect(prompt).toContain("bitbucket-pipelines.yml");
+    expect(prompt).toContain("pnpm test");
+    expect(prompt).toContain("documented");
+    expect(prompt).toContain('"omittedEvidenceCount":0');
+  });
+
+  it("does not send source excerpts from files outside the selected context", () => {
+    const finding = {
+      id: "AIR-H1",
+      area: "ai-readiness" as const,
+      title: "Review denied evidence",
+      observation: "A source excerpt exists.",
+      severity: "High" as const,
+      status: "lead" as const,
+      evidence: [
+        {
+          kind: "file" as const,
+          path: ".env.local",
+          line: 1,
+          excerpt: "SENTINEL_DENIED_FILE_CONTENT",
+        },
+      ],
+      reproduce: "Review the finding.",
+      source: { scanner: "harness-score", check: "SEC-01" },
+      remediation: "Rotate if confirmed.",
+      contested: null,
+    };
+    const prompt = buildWorkPlanPrompt([], [finding]);
+    expect(prompt).not.toContain("SENTINEL_DENIED_FILE_CONTENT");
+    expect(prompt).toContain(
+      "not supplied; do not claim this evidence was reviewed",
+    );
+  });
+
+  it("reserves cited and assessment evidence plus CI config before optional files", () => {
+    const finding = {
+      id: "AIR-H1",
+      area: "ai-readiness" as const,
+      title: "CI is missing",
+      observation: "The scanner found no test invocation.",
+      severity: "High" as const,
+      status: "lead" as const,
+      evidence: [{ kind: "file" as const, path: "src/app.ts", line: 3 }],
+      reproduce: "Inspect src/app.ts",
+      source: { scanner: "harness-score", check: "CI-02" },
+      remediation: "Review CI.",
+      contested: null,
+      assessment: {
+        verdict: "unverified" as const,
+        reason: "CI parsing is ambiguous.",
+        evidence: [
+          { kind: "file" as const, path: "src/ci-helper.ts", line: 4 },
+        ],
+      },
+    };
+    const paths = [
+      ...Array.from(
+        { length: 35 },
+        (_, index) => `services/optional-${index}/pyproject.toml`,
+      ),
+      "src/app.ts",
+      "src/ci-helper.ts",
+      "bitbucket-pipelines.yml",
+    ];
+    const selected = selectWorkPlanPaths(paths, [finding]);
+    expect(selected).toContain("src/app.ts");
+    expect(selected).toContain("src/ci-helper.ts");
+    expect(selected).toContain("bitbucket-pipelines.yml");
+    expect(selected).toHaveLength(32);
+    expect(
+      selectWorkPlanFiles(
+        paths.map((path) => ({ path, content: `# ${path}` })),
+        [finding],
+      ),
+    ).toHaveLength(32);
+  });
+
+  it("downgrades an assessment when its supporting file was denied or omitted", () => {
+    const finding = {
+      id: "AIR-H1",
+      area: "ai-readiness" as const,
+      title: "CI test coverage",
+      observation: "The pipeline has a verified test invocation.",
+      severity: "High" as const,
+      status: "lead" as const,
+      evidence: [
+        { kind: "file" as const, path: "bitbucket-pipelines.yml", line: 14 },
+      ],
+      reproduce: "Inspect the pipeline.",
+      source: { scanner: "harness-score", check: "CI-02" },
+      remediation: "No action unless review finds a gap.",
+      contested: null,
+      assessment: {
+        verdict: "supported" as const,
+        reason: "The active pipeline runs the test command.",
+        evidence: [
+          { kind: "file" as const, path: "bitbucket-pipelines.yml", line: 14 },
+        ],
+      },
+    };
+    const unavailable = findingsForAvailablePlanContext([finding], []);
+    const available = findingsForAvailablePlanContext(
+      [finding],
+      [
+        {
+          path: "bitbucket-pipelines.yml",
+          content: `${"\n".repeat(13)}script: pnpm test`,
+        },
+      ],
+    );
+    expect(unavailable[0]?.assessment).toMatchObject({
+      verdict: "unverified",
+      evidence: [],
+    });
+    expect(unavailable[0]?.assessment?.reason).not.toContain(
+      "bitbucket-pipelines",
+    );
+    expect(available[0]?.assessment?.verdict).toBe("supported");
+  });
+
+  it("sends a bounded line-numbered excerpt when cited evidence is beyond the file prefix", () => {
+    const content = Array.from({ length: 700 }, (_, index) =>
+      index === 499 ? "EVIDENCE_LINE_TARGET" : `source line ${index + 1}`,
+    ).join("\n");
+    const finding = {
+      id: "AIR-H1",
+      area: "ai-readiness" as const,
+      title: "Review source evidence",
+      observation: "A cited line needs review.",
+      severity: "High" as const,
+      status: "lead" as const,
+      evidence: [{ kind: "file" as const, path: "src/app.ts", line: 500 }],
+      reproduce: "Inspect src/app.ts:500",
+      source: { scanner: "harness-score", check: "HYG-01" },
+      remediation: "Review the code.",
+      contested: null,
+    };
+    const selected = selectWorkPlanFiles(
+      [{ path: "src/app.ts", content }],
+      [finding],
+    );
+    expect(selected[0]?.content).toContain("500: EVIDENCE_LINE_TARGET");
+    expect(selected[0]?.content.length).toBeLessThanOrEqual(6_000);
+    expect(buildWorkPlanPrompt(selected, [finding])).toContain(
+      "included as a line-numbered excerpt",
+    );
+  });
+
   it("reads only the planning file allowlist from the repository context", async () => {
     const readText = vi.fn(async (path: string) => `contents of ${path}`);
     const context = {
@@ -295,6 +689,8 @@ describe("optional LLM work plan", () => {
     expect(output).toContain("AIR-H1");
     expect(output).toContain("0.5–1 engineer-days");
     expect(output).toContain("AI-generated recommendations");
+    expect(output).toContain("[remediate]");
+    expect(output).toContain("## Triage");
   });
 
   it("dry-runs the opt-in command without making a provider call or writing output", async () => {
@@ -390,11 +786,28 @@ describe("optional LLM work plan", () => {
       ...plan,
       phases: {
         ...plan.phases,
-        days1to30: [{ ...plan.phases.days1to30[0], findingIds: ["AIR-M1"] }],
+        days1to30: [
+          {
+            ...baseTask,
+            kind: "verify" as const,
+            findingIds: ["AIR-M1"],
+          },
+        ],
+        days31to60: [
+          {
+            ...baseTask,
+            title: "Disclose the scheduling rationale",
+            kind: "verify" as const,
+            findingIds: ["AIR-M1"],
+            schedulingReason: null,
+          },
+        ],
       },
     };
     const before = await readFile(join(target, "AGENTS.md"), "utf8");
-    const { dependencies } = dependenciesFor(response);
+    const { dependencies } = dependenciesFor(response, vi.fn(), [
+      { type: "other", message: "Provider used compatibility mode." },
+    ]);
     const code = await runCli(
       [
         "plan",
@@ -423,9 +836,21 @@ describe("optional LLM work plan", () => {
     const rendered = await readFile(join(planOut, "work-plan.md"), "utf8");
     expect(rendered).toContain("AIR-M1");
     expect(rendered).toContain("package.json:4");
+    expect(rendered).not.toContain("Disclose the scheduling rationale");
     expect(await readFile(join(target, "AGENTS.md"), "utf8")).toBe(before);
     expect(
       await readFile(join(planOut, "WORK_PLAN_GENERATED.md"), "utf8"),
     ).toContain("Provider: openai");
+    expect(
+      await readFile(join(planOut, "WORK_PLAN_GENERATED.md"), "utf8"),
+    ).toContain("no disclosed scheduling reason");
+    const generationRecord = await readFile(
+      join(planOut, "WORK_PLAN_GENERATED.md"),
+      "utf8",
+    );
+    expect(generationRecord).toContain("Provider warnings: 1");
+    expect(generationRecord).toContain(
+      "other: Provider used compatibility mode.",
+    );
   });
 });

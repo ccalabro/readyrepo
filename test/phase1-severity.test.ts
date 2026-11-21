@@ -15,7 +15,7 @@ describe("Phase 1 severity mapping", () => {
       evidence: "fixture evidence",
     }));
     const mapped = classifyChecks(checks);
-    expect(mappingVersion).toBe("2");
+    expect(mappingVersion).toBe("3");
     expect(mapped).toHaveLength(26);
     const counters: Record<string, number> = {};
     for (const item of mapped) {
@@ -117,5 +117,30 @@ describe("Phase 1 severity mapping", () => {
     ])[0];
     expect(issue?.title).toBe("No root agent context file found");
     expect(issue?.observation).toBe("No agent context file was found.");
+  });
+
+  it("uses scoped, observation-based titles for CI, rule, and policy checks", () => {
+    const titles: Record<string, string> = {
+      "CI-01": "No checked-in CI configuration found",
+      "CI-02": "Test execution in checked-in CI was not verified",
+      "CI-03": "Lint/type checks in checked-in CI were not verified",
+      "CTX-03": "No scoped rule files found",
+      "CTX-04": "Scoped rule frontmatter is invalid or missing",
+      "CTX-05": "Scoped rules are always-on",
+      "CTX-06": "Scoped rule files exceed the size limit",
+    };
+    const mapped = classifyChecks(
+      ALL_CHECKS.filter((check) => check.id in titles).map((check) => ({
+        ...check,
+        passed: false,
+        applicable: true,
+        evidence: "fixture failure",
+      })),
+    );
+    expect(
+      Object.fromEntries(
+        mapped.map((issue) => [issue.source.check, issue.title]),
+      ),
+    ).toEqual(titles);
   });
 });

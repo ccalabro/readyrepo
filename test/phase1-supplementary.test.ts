@@ -30,6 +30,12 @@ describe("Phase 1 supplementary checks", () => {
       path: "AGENTS.md",
       line: 3,
     });
+    expect(invalidCommand?.assessment).toMatchObject({
+      verdict: "supported",
+      evidence: [
+        expect.objectContaining({ kind: "file", path: "package.json" }),
+      ],
+    });
   });
 
   it("reports missing verification and single-test commands", async () => {
@@ -45,7 +51,7 @@ describe("Phase 1 supplementary checks", () => {
     ]);
   });
 
-  it("recognizes the strong TypeScript fixture commands", async () => {
+  it("recognizes verification but reports the strong fixture has no documented single-test selector", async () => {
     const { readFile } = await import("node:fs/promises");
     const { resolve } = await import("node:path");
     const root = resolve("test/fixtures/ts-strong");
@@ -54,6 +60,8 @@ describe("Phase 1 supplementary checks", () => {
       files[path] = await readFile(resolve(root, path), "utf8");
     }
     const findings = await runSupplementaryChecks(context(files));
-    expect(findings.map((finding) => finding.source.check)).toEqual([]);
+    expect(findings.map((finding) => finding.source.check)).toEqual([
+      "READY-03",
+    ]);
   });
 });

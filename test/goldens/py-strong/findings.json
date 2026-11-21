@@ -1,9 +1,9 @@
 {
-  "schemaVersion": "1.0",
+  "schemaVersion": "1.1",
   "tool": {
     "name": "readyrepo",
     "version": "0.1.0",
-    "mappingVersion": "2"
+    "mappingVersion": "3"
   },
   "scanners": [
     {
@@ -54,7 +54,7 @@
     {
       "id": "AIR-L1",
       "area": "ai-readiness",
-      "title": "Scoped rules in use",
+      "title": "No scoped rule files found",
       "observation": "No scoped rule files found (.cursor/rules, .windsurf/rules, .clinerules, .continue/rules, .github/instructions, .agents/rules, .claude/rules, nested AGENTS.md/CLAUDE.md, …).",
       "severity": "Low",
       "status": "lead",
@@ -81,7 +81,7 @@
     {
       "id": "AIR-L2",
       "area": "ai-readiness",
-      "title": "Rules have valid frontmatter",
+      "title": "Scoped rule frontmatter is invalid or missing",
       "observation": "No rules found to validate.",
       "severity": "Low",
       "status": "lead",
@@ -102,12 +102,23 @@
         "check": "CTX-04"
       },
       "remediation": "Give every rule activation metadata in frontmatter (description, globs/trigger/paths/applyTo, or alwaysApply) so the agent knows when to load it.",
-      "contested": null
+      "contested": null,
+      "assessment": {
+        "verdict": "not-applicable",
+        "reason": "No rule files exist in the scoped repository inventory, so rule metadata, applicability, and size checks do not apply.",
+        "evidence": [
+          {
+            "kind": "absence",
+            "command": "rg --no-messages --files --hidden -g '!.git/**' | rg '^(?:\\.cursor/rules/.*\\.mdc|\\.windsurf/rules/.*\\.md|\\.continue/rules/.*\\.md|\\.github/instructions/.*\\.md|\\.agents/rules/.*\\.md|\\.claude/rules/.*\\.md|\\.clinerules)$'",
+            "result": "(no output)"
+          }
+        ]
+      }
     },
     {
       "id": "AIR-L3",
       "area": "ai-readiness",
-      "title": "Rules are scoped, not all always-on",
+      "title": "Scoped rules are always-on",
       "observation": "No rules found.",
       "severity": "Low",
       "status": "lead",
@@ -128,12 +139,23 @@
         "check": "CTX-05"
       },
       "remediation": "Scope rules to paths (globs, trigger glob, paths, applyTo) instead of making everything always-on — blanket rules consume context on every request.",
-      "contested": null
+      "contested": null,
+      "assessment": {
+        "verdict": "not-applicable",
+        "reason": "No rule files exist in the scoped repository inventory, so rule metadata, applicability, and size checks do not apply.",
+        "evidence": [
+          {
+            "kind": "absence",
+            "command": "rg --no-messages --files --hidden -g '!.git/**' | rg '^(?:\\.cursor/rules/.*\\.mdc|\\.windsurf/rules/.*\\.md|\\.continue/rules/.*\\.md|\\.github/instructions/.*\\.md|\\.agents/rules/.*\\.md|\\.claude/rules/.*\\.md|\\.clinerules)$'",
+            "result": "(no output)"
+          }
+        ]
+      }
     },
     {
       "id": "AIR-L4",
       "area": "ai-readiness",
-      "title": "No bloated rules (≤500 lines each)",
+      "title": "Scoped rule files exceed the size limit",
       "observation": "No rules found.",
       "severity": "Low",
       "status": "lead",
@@ -154,7 +176,18 @@
         "check": "CTX-06"
       },
       "remediation": "Split rules longer than 500 lines into focused, scoped rules or move procedural content into a skill — huge rules crowd out task context.",
-      "contested": null
+      "contested": null,
+      "assessment": {
+        "verdict": "not-applicable",
+        "reason": "No rule files exist in the scoped repository inventory, so rule metadata, applicability, and size checks do not apply.",
+        "evidence": [
+          {
+            "kind": "absence",
+            "command": "rg --no-messages --files --hidden -g '!.git/**' | rg '^(?:\\.cursor/rules/.*\\.mdc|\\.windsurf/rules/.*\\.md|\\.continue/rules/.*\\.md|\\.github/instructions/.*\\.md|\\.agents/rules/.*\\.md|\\.claude/rules/.*\\.md|\\.clinerules)$'",
+            "result": "(no output)"
+          }
+        ]
+      }
     },
     {
       "id": "AIR-L5",
@@ -263,7 +296,7 @@
     {
       "id": "AIR-L8",
       "area": "ai-readiness",
-      "title": "License present",
+      "title": "No license file found",
       "observation": "No LICENSE file at repository root.",
       "severity": "Low",
       "status": "lead",
@@ -283,7 +316,7 @@
         "scanner": "harness-score",
         "check": "HYG-05"
       },
-      "remediation": "Add a LICENSE file — required for open-source distribution and plugin marketplaces.",
+      "remediation": "Decide on appropriate license terms with the repository owner; absence alone does not establish intent.",
       "contested": null
     },
     {
@@ -361,6 +394,33 @@
         "check": "SKL-*/AGT-*/HKS-*"
       },
       "remediation": "Create a SKILL.md under your tool skills directory (.cursor/skills/, .claude/skills/, .devin/skills/, or .agents/skills/) packaging a procedural workflow the agent should follow on demand. Add frontmatter with name: and description: to every SKILL.md — the agent decides whether to load a skill from those two fields alone. Add explicit workflow/command entry points (.cursor/commands/, .windsurf/workflows/, .claude/commands/, .continue/prompts/, …) for workflows you trigger intentionally. Write sk",
+      "contested": null
+    },
+    {
+      "id": "AIR-L10",
+      "area": "ai-readiness",
+      "title": "A single-test command is not discoverable",
+      "observation": "Test files exist, but no documented single-test command was found.",
+      "severity": "Low",
+      "status": "lead",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": "tests/test_example.py",
+          "line": 1,
+          "excerpt": "from src.example import greet"
+        }
+      ],
+      "reproduce": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:test|tests)/.*)$'",
+      "days": {
+        "low": 0,
+        "high": 0.5
+      },
+      "source": {
+        "scanner": "readyrepo",
+        "check": "READY-03"
+      },
+      "remediation": "Document a command that runs one test file.",
       "contested": null
     }
   ],
@@ -572,7 +632,9 @@
       }
     }
   ],
-  "observations": [],
+  "observations": [
+    "Raw harness-score output uses its own scan scope and may include paths excluded from readyrepo repository context."
+  ],
   "notAssessed": [
     "Whether agents produce correct changes on real tasks",
     "Review culture for agent-written pull requests",

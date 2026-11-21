@@ -50,6 +50,36 @@ export const repoEvidenceItemSchema = z.discriminatedUnion("kind", [
   scannerEvidenceSchema.extend({ repo: z.string().min(1) }),
 ]);
 
+const assessmentShape = {
+  verdict: z.enum([
+    "supported",
+    "unverified",
+    "false-positive",
+    "not-applicable",
+  ]),
+  reason: z.string().min(1).max(500),
+};
+function assessmentSchema(
+  evidenceSchema: typeof evidenceItemSchema | typeof repoEvidenceItemSchema,
+) {
+  return z
+    .object({ ...assessmentShape, evidence: z.array(evidenceSchema) })
+    .superRefine((assessment, ctx) => {
+      if (
+        ["supported", "false-positive"].includes(assessment.verdict) &&
+        assessment.evidence.length === 0
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["evidence"],
+          message: "This verdict requires evidence",
+        });
+      }
+    });
+}
+const findingAssessmentSchema = assessmentSchema(evidenceItemSchema);
+const crossFindingAssessmentSchema = assessmentSchema(repoEvidenceItemSchema);
+
 export const daysSchema = z
   .object({
     low: z.number().min(0),
@@ -82,6 +112,7 @@ export const findingSchema = z
         evidence: z.array(evidenceItemSchema).min(1),
       })
       .nullable(),
+    assessment: findingAssessmentSchema.optional(),
   })
   .superRefine((finding, issueContext) => {
     const letter = { Critical: "C", High: "H", Medium: "M", Low: "L" }[
@@ -110,6 +141,7 @@ export const crossRepoFindingSchema = z.object({
   source: sourceSchema,
   remediation: z.string().min(1),
   contested: z.null(),
+  assessment: crossFindingAssessmentSchema.optional(),
   repos: z.array(z.string().min(1)).min(1),
 });
 
@@ -161,6 +193,7 @@ const severityCountsSchema = z.object({
   High: z.number().int().min(0),
   Medium: z.number().int().min(0),
   Low: z.number().int().min(0),
+  rejected: z.number().int().min(0).optional(),
 });
 
 export const indexRepoSchema = z.object({
@@ -206,6 +239,7 @@ export type FileEvidence = z.infer<typeof fileEvidenceSchema>;
 export type EvidenceItem = z.infer<typeof evidenceItemSchema>;
 export type Severity = z.infer<typeof severitySchema>;
 export type Finding = z.infer<typeof findingSchema>;
+export type FindingAssessment = NonNullable<Finding["assessment"]>;
 export type CrossRepoFinding = z.infer<typeof crossRepoFindingSchema>;
 export type RepoEvidenceItem = z.infer<typeof repoEvidenceItemSchema>;
 export type Strength = z.infer<typeof strengthSchema>;

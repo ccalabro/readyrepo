@@ -1,0 +1,1 @@
+it("renders the widget", () => {});

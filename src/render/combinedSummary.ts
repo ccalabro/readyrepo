@@ -1,3 +1,4 @@
+import { findingVerdict, isActionableFinding } from "../findings/assessment.js";
 import type {
   CrossRepoFinding,
   Finding,
@@ -17,9 +18,12 @@ const rank = { Critical: 0, High: 1, Medium: 2, Low: 3 } as const;
 function summaryHeadline(documents: FindingsDocument[]): [string, string] {
   const all = documents.flatMap((document) => document.findings);
   const critical = all.filter(
-    (finding) => finding.severity === "Critical",
+    (finding) =>
+      isActionableFinding(finding) && finding.severity === "Critical",
   ).length;
-  const high = all.filter((finding) => finding.severity === "High").length;
+  const high = all.filter(
+    (finding) => isActionableFinding(finding) && finding.severity === "High",
+  ).length;
   if (critical)
     return [
       "Not ready",
@@ -37,16 +41,25 @@ function summaryHeadline(documents: FindingsDocument[]): [string, string] {
 }
 
 function repoHeadline(document: FindingsDocument): string {
-  if (document.findings.some((finding) => finding.severity === "Critical"))
+  if (
+    document.findings.some(
+      (finding) =>
+        isActionableFinding(finding) && finding.severity === "Critical",
+    )
+  )
     return "Not ready";
-  if (document.findings.some((finding) => finding.severity === "High"))
+  if (
+    document.findings.some(
+      (finding) => isActionableFinding(finding) && finding.severity === "High",
+    )
+  )
     return "Partly ready";
   return "Ready";
 }
 
 function sorted(findings: Finding[]): Finding[] {
   return [...findings]
-    .filter((finding) => !finding.contested)
+    .filter(isActionableFinding)
     .sort(
       (a, b) =>
         rank[a.severity] - rank[b.severity] ||
@@ -92,20 +105,37 @@ export function renderCombinedSummary(
     "",
     "## Repositories",
     "",
-    "| Repo | Role | Commit | harness-score result | Critical | High | Medium | Low | Headline |",
-    "|---|---|---|---|---:|---:|---:|---:|---|",
+    "| Repo | Role | Commit | harness-score result | Critical | High | Medium | Low | Rejected | Headline |",
+    "|---|---|---|---|---:|---:|---:|---:|---:|---|",
   ];
   for (const entry of index.repos) {
     const repo = repos.find((item) => item.name === entry.name);
     const c = entry.counts;
     const level = entry.scanners.map((scanner) => scanner.level).join(", ");
     lines.push(
-      `| ${entry.name} | ${entry.role ?? "—"} | \`${entry.commit.slice(0, 12)}\` | ${level} | ${c.Critical} | ${c.High} | ${c.Medium} | ${c.Low} | ${repo ? repoHeadline(repo.document) : "Not scanned"} |`,
+      `| ${entry.name} | ${entry.role ?? "—"} | \`${entry.commit.slice(0, 12)}\` | ${level} | ${c.Critical} | ${c.High} | ${c.Medium} | ${c.Low} | ${c.rejected ?? 0} | ${repo ? repoHeadline(repo.document) : "Not scanned"} |`,
     );
   }
   for (const error of index.errors)
     lines.push(
-      `| ${error.name} | — | — | Not scanned | — | — | — | — | ${error.message} |`,
+      `| ${error.name} | — | — | Not scanned | — | — | — | — | — | ${error.message} |`,
+    );
+
+  const rejected = documents.flatMap((document) =>
+    document.findings
+      .filter((finding) => !isActionableFinding(finding))
+      .map((finding) => ({ repo: document.repo.name, finding })),
+  );
+  lines.push(
+    "",
+    `Rejected findings: ${rejected.length}`,
+    "",
+    "## Reviewed / dismissed findings",
+  );
+  if (!rejected.length) lines.push("None.");
+  for (const { repo, finding } of rejected)
+    lines.push(
+      `- ${repo}: **${finding.title}** (${finding.id}; ${findingVerdict(finding)}). ${finding.assessment?.reason ?? "Reviewed as not actionable."}`,
     );
 
   lines.push("", "## Cross-repo findings");
@@ -144,7 +174,7 @@ export function renderCombinedSummary(
   lines.push("", "## Three decisions for the company");
   for (const { finding, repo } of decisionItems) {
     lines.push(
-      `- Decide whether to address **${finding.title}** for ${repo} now (${repo} · ${finding.id}).`,
+      `- ${findingVerdict(finding) === "unverified" ? "Review evidence for" : "Decide whether to address"} **${finding.title}** for ${repo} now (${repo} · ${finding.id}).`,
     );
   }
   if (!decisionItems.length)
@@ -154,7 +184,7 @@ export function renderCombinedSummary(
   for (const repo of repos) {
     const top = sorted(repo.document.findings).slice(0, 3);
     lines.push(`### ${repo.name}`);
-    if (!top.length) lines.push("No uncontested findings.");
+    if (!top.length) lines.push("No actionable findings.");
     for (const finding of top)
       lines.push(
         `- [${finding.title} (${finding.id})](${repo.name}/summary.md) — ${evidence(finding)}`,

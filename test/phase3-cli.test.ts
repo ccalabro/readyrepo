@@ -16,6 +16,8 @@ import { join, resolve } from "node:path";
 import { MockLanguageModelV3 } from "ai/test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type CliDependencies, type CliIO, runCli } from "../src/cli.js";
+import type { Finding } from "../src/findings/schema.js";
+import { filterSupportedFirstTasks } from "../src/llm/docs.js";
 import type { LlmProvider, ProviderName } from "../src/llm/provider.js";
 
 let temporary: string | undefined;
@@ -60,7 +62,11 @@ function recordedProvider(
   );
 }
 
-function providerForData(provider: ProviderName, data: string): LlmProvider {
+function providerForData(
+  provider: ProviderName,
+  data: string,
+  warnings: Array<{ type: "other"; message: string }> = [],
+): LlmProvider {
   return {
     provider,
     modelId: "fixture-model",
@@ -77,7 +83,7 @@ function providerForData(provider: ProviderName, data: string): LlmProvider {
           },
           outputTokens: { total: 25, text: 25, reasoning: undefined },
         },
-        warnings: [],
+        warnings,
       },
     }),
   };
@@ -87,9 +93,14 @@ function dependenciesFor(fixture: string): CliDependencies {
   return { createProvider: (provider) => recordedProvider(provider, fixture) };
 }
 
-function dependenciesForData(data: unknown): CliDependencies {
+function dependenciesForData(
+  data: unknown,
+  warnings: Array<{ type: "other"; message: string }> = [],
+): CliDependencies {
   const response = JSON.stringify(data);
-  return { createProvider: (provider) => providerForData(provider, response) };
+  return {
+    createProvider: (provider) => providerForData(provider, response, warnings),
+  };
 }
 
 afterEach(async () => {
@@ -100,6 +111,34 @@ afterEach(async () => {
 });
 
 describe("Phase 3 generation CLI", () => {
+  it("keeps a counterevidenced raw CI failure out of generated suggested fixes", () => {
+    const finding: Finding = {
+      id: "AIR-H1",
+      area: "ai-readiness",
+      title: "CI does not run tests",
+      observation: "The scanner reported no CI test command.",
+      severity: "High",
+      status: "lead",
+      evidence: [{ kind: "scanner", text: "raw CI-02 failure" }],
+      reproduce: "Review the CI configuration.",
+      source: { scanner: "harness-score", check: "CI-02" },
+      remediation: "Add CI tests.",
+      contested: null,
+      assessment: {
+        verdict: "false-positive",
+        reason: "The active pipeline runs the documented test command.",
+        evidence: [{ kind: "file", path: "bitbucket-pipelines.yml", line: 14 }],
+      },
+    };
+    const filtered = filterSupportedFirstTasks(
+      [{ findingId: finding.id, text: "Add CI tests." }],
+      [finding],
+    );
+    expect(filtered.tasks).toEqual([]);
+    expect(filtered.dropped[0]?.reason).toContain("false-positive");
+    expect(filtered.dropped[0]?.reason).not.toContain("Add CI tests");
+  });
+
   it.each([
     ["agents", "openai"],
     ["agents", "anthropic"],
@@ -161,9 +200,9 @@ describe("Phase 3 generation CLI", () => {
         expect(includedPaths).toEqual([
           ".github/workflows/ci.yml",
           "AGENTS.md",
+          "test/greet.test.ts",
           "package.json",
           "src/index.ts",
-          "test/greet.test.ts",
         ]);
       }
       expect(stderr).toEqual([]);
@@ -301,6 +340,31 @@ describe("Phase 3 generation CLI", () => {
       join(target, "src/greet.ts"),
       "export const greet = () => 'hello';\n",
     );
+    await mkdir(join(target, "src/domain"), { recursive: true });
+    await writeFile(
+      join(target, "src/domain/model.ts"),
+      "export type Model = {};\n",
+    );
+    await mkdir(join(target, "src/application"), { recursive: true });
+    await writeFile(
+      join(target, "src/application/run.ts"),
+      "export const run = () => {};\n",
+    );
+    const recorded = JSON.parse(
+      readFileSync(resolve("test/recorded/phase3/onboarding.json"), "utf8"),
+    );
+    recorded.components.unshift(
+      {
+        name: "Domain",
+        path: "src/domain/",
+        responsibility: "Owns domain models.",
+      },
+      {
+        name: "Application",
+        path: "src/application",
+        responsibility: "Owns use cases.",
+      },
+    );
     const before = await hashTree(target);
     const output = join(temporary ?? "", "docs-out");
     await mkdir(join(output, "ts-strong/docs/onboarding"), { recursive: true });
@@ -329,7 +393,7 @@ describe("Phase 3 generation CLI", () => {
       ],
       { stdout: () => {}, stderr: () => {} },
       process.cwd(),
-      dependenciesFor("onboarding"),
+      dependenciesForData(recorded),
     );
     expect(code).toBe(0);
     const onboarding = await readFile(
@@ -342,15 +406,22 @@ describe("Phase 3 generation CLI", () => {
       "utf8",
     );
     expect(architecture).toContain("# Architecture");
+    expect(architecture).toContain("src/domain");
+    expect(architecture).toContain("src/application");
     expect(architecture).not.toContain("stale architecture");
     expect(onboarding).toContain("new engineer or coding agent");
     expect(onboarding).toContain("AIR-M1");
+    expect(onboarding).toContain("## Triage");
+    expect(onboarding).not.toContain("Keep the agent instructions focused");
     await expect(
       readFile(join(output, "ts-strong/docs/onboarding/FIRST_WEEK.md"), "utf8"),
     ).rejects.toMatchObject({ code: "ENOENT" });
     expect(
       await readFile(join(output, "ts-strong/GENERATED.md"), "utf8"),
     ).toContain("Provider: openai");
+    expect(
+      await readFile(join(output, "ts-strong/GENERATED.md"), "utf8"),
+    ).not.toContain("component directory does not exist");
     expect(
       await readFile(
         join(output, "ts-strong/docs/onboarding/DECISIONS.md"),
@@ -400,7 +471,9 @@ describe("Phase 3 generation CLI", () => {
         ],
         { stdout: () => {}, stderr: () => {} },
         process.cwd(),
-        dependenciesForData(agentData),
+        dependenciesForData(agentData, [
+          { type: "other", message: `Provider note ${fake}` },
+        ]),
       ),
     ).toBe(0);
     const agentText = await readFile(
@@ -409,12 +482,17 @@ describe("Phase 3 generation CLI", () => {
     );
     expect(agentText).not.toContain(fake);
     expect(agentText).toContain("<redacted: matches github-token>");
-    expect(
-      await readFile(
-        join(agentOut, "ts-strong", "agents", "GENERATED.md"),
-        "utf8",
+    const agentRecord = await readFile(
+      join(agentOut, "ts-strong", "agents", "GENERATED.md"),
+      "utf8",
+    );
+    expect(agentRecord).toContain("Provider: openai");
+    expect({
+      containsOriginal: agentRecord.includes(fake),
+      containsRedaction: agentRecord.includes(
+        "<redacted: matches github-token>",
       ),
-    ).toContain("Provider: openai");
+    }).toEqual({ containsOriginal: false, containsRedaction: true });
 
     const onboarding = JSON.parse(
       readFileSync(resolve("test/recorded/phase3/onboarding.json"), "utf8"),
@@ -439,7 +517,9 @@ describe("Phase 3 generation CLI", () => {
         ],
         { stdout: () => {}, stderr: () => {} },
         process.cwd(),
-        dependenciesForData(onboarding),
+        dependenciesForData(onboarding, [
+          { type: "other", message: `Provider note ${fake}` },
+        ]),
       ),
     ).toBe(0);
     const docsText = await readFile(
@@ -447,6 +527,16 @@ describe("Phase 3 generation CLI", () => {
       "utf8",
     );
     expect(docsText).not.toContain(fake);
+    const docsRecord = await readFile(
+      join(docsOut, "ts-strong", "GENERATED.md"),
+      "utf8",
+    );
+    expect({
+      containsOriginal: docsRecord.includes(fake),
+      containsRedaction: docsRecord.includes(
+        "<redacted: matches github-token>",
+      ),
+    }).toEqual({ containsOriginal: false, containsRedaction: true });
     expect(await hashTree(target)).toBe(before);
   });
 

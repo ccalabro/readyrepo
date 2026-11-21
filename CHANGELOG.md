@@ -6,6 +6,9 @@ All notable changes to readyrepo are documented here. The format follows [Keep a
 
 ### Added
 
+- Add optional finding assessments with legacy 1.0 compatibility; explicit false-positive and not-applicable verdicts are excluded from gates and actionable counts.
+- Record bounded, redacted provider warnings in agent, onboarding, and plan generation records without forcing a sampling parameter.
+
 - Read-only scans for one or more repositories using harness-score, with evidence-based findings, summaries, notes, verification rows, and cross-repository results.
 - Deterministic starter agent files and optional provider-assisted onboarding docs and agent files.
 - Pinned public repository examples and a script to replay their verification evidence.
@@ -17,6 +20,16 @@ All notable changes to readyrepo are documented here. The format follows [Keep a
 - Reject unsupported `excludedPaths` configuration instead of silently ignoring it. `sendAllowlist` continues to restrict AI input only.
 
 ### Fixed
+
+- Quote Mermaid edge labels so HTTP heuristic counts render as text instead of invalid flowchart syntax.
+
+- Budget planning context against the final delivery prompt, including command provenance, and skip files that do not fit.
+- Prefer documentation for the selected runtime and bound graph metadata so it cannot crowd out core reading files.
+
+- Redact command-derived CI evidence and deterministic drafts before persistence.
+- Keep shell text and missing nested hook scripts from incorrectly dismissing real findings.
+- Discover shell-fenced commands and setup tasks, and distinguish full-suite commands from single-test recipes.
+- Correct missing-CI leads when checked-in configuration exists without treating file presence as proof of test execution.
 
 - Remove stale report files for unselected formats when refreshing repository and aggregate scan outputs; preserve unrelated files.
 - Exclude generated `readyrepo-out/` reports from lint and format checks.

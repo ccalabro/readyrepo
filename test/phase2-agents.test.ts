@@ -39,7 +39,7 @@ describe("deterministic starter agent files", () => {
     expect(agents?.split("\n").length).toBeLessThanOrEqual(60);
     expect(agents).toContain("## Commands");
     expect(agents).toContain("pnpm install");
-    expect(agents).toContain("pnpm test -- test/example.test.ts");
+    expect(agents).not.toContain("pnpm test -- test/example.test.ts");
     expect(agents).toContain("## Before you finish");
     expect(agents).toContain("dist/");
     expect(output.get("CLAUDE.md")?.split("\n")[0]).toBe("@AGENTS.md");
@@ -67,7 +67,9 @@ describe("deterministic starter agent files", () => {
       context({ "src/index.ts": "export {};\n" }),
       { version: "0.1.0", date: "2026-10-31" },
     );
-    expect(output.get("AGENTS.md")).not.toContain("## Commands");
+    expect(output.get("AGENTS.md")).toContain(
+      "No documented command sequence was found.",
+    );
     expect(output.get("AGENTS.md")).not.toContain("## Boundaries");
     expect(output.get("AGENTS.md")).toContain(
       "## Conventions that differ from defaults",

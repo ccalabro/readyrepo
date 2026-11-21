@@ -98,4 +98,45 @@ describe("agent prompt", () => {
 
     expect(prompt).toContain("No primary spec was found.");
   });
+
+  it("reports when static selection found no credible runtime entry", () => {
+    const prompt = renderAgentPrompt({
+      repositoryPath: "/repos/sample",
+      pack: { files: pack.files, missingSpec: false, missingRuntime: true },
+      findings: [],
+    });
+    expect(prompt).toContain("No credible runtime entry was selected");
+  });
+
+  it("carries deterministic finding status and keeps unsupported work in review", () => {
+    const prompt = renderAgentPrompt({
+      repositoryPath: "/repos/sample",
+      pack,
+      findings: [
+        {
+          id: "AIR-H1",
+          area: "ai-readiness",
+          title: "CI test command not detected",
+          observation: "The scanner reported a missing test command.",
+          severity: "High",
+          status: "lead",
+          evidence: [{ kind: "scanner", text: "CI-02" }],
+          reproduce: "Inspect CI.",
+          source: { scanner: "harness-score", check: "CI-02" },
+          remediation: "Add CI tests.",
+          contested: null,
+          assessment: {
+            verdict: "false-positive",
+            reason: "The configured pipeline runs the test suite.",
+            evidence: [
+              { kind: "file", path: "bitbucket-pipelines.yml", line: 12 },
+            ],
+          },
+        },
+      ],
+    });
+    expect(prompt).toContain("false-positive");
+    expect(prompt).toContain("configured pipeline runs the test suite");
+    expect(prompt).toContain("do not prove semantic correctness");
+  });
 });

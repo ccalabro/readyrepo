@@ -70,6 +70,10 @@ When refreshing a repository report, readyrepo removes its known report files fo
 
 Normal scans always write `raw/harness-score.json`. Selected formats add `findings.json`, `summary.md`, `notes.txt`, and `verification.md` under each repository's `scan-output/`.
 
+Findings JSON uses schema version 1.1 and can include a verdict of `supported`, `unverified`, `false-positive`, or `not-applicable`, a short reason, and repository-safe assessment evidence. Missing assessments on older 1.0 reports mean unverified. Dismissed findings remain in JSON and are shown separately in human reports; they do not count toward actionable severity totals or `--fail-on` gates. Unverified findings are review tasks. A supported assessment means static repository evidence corroborates a fact; it does not mean a command was run or a policy decision was made.
+
+The raw `harness-score` JSON and score preserve that scanner's own scope. readyrepo applies its separate bounded repository inventory to local evidence and does not claim that the upstream scan was recomputed. Evidence outside the scoped inventory is presented as a scope review instead of a root-level defect.
+
 Multi-repository scans always write `index.json`, including failed targets. Selected formats add root-level `cross-repo.json`, combined `summary.md`, `notes.txt`, and `verification.md`. Successful targets continue when another fails. The severity gate considers both repository and cross-repository findings; target failures take exit-code precedence. Current cross-repository checks emit only Medium/Low findings, but High findings are covered by the gate.
 
 ### Targets file
@@ -119,7 +123,7 @@ Names must be unique and match `[a-z0-9._-]+`; `cross-repo` is reserved. Positio
 
 ## `explain <finding-id>`
 
-Print a saved finding's title, observation, evidence, reproduction command, and remediation. This does not rescan or call a provider.
+Print a saved finding's title, observation, assessment reason and counterevidence (when present), original evidence, reproduction command, and remediation. This does not rescan or call a provider. Findings written with schema 1.0 and no assessment remain explainable and are treated as unverified by human report consumers.
 
 ```sh
 readyrepo explain AIR-M1 --out /tmp/reports/service/scan-output
@@ -168,7 +172,7 @@ readyrepo agents ./service --via api --provider openai --model YOUR_MODEL_ID --d
 | `--write`         | In deterministic/API mode, also copy drafts to the target and print diffs.                                     |
 | `--force`         | Allow existing target files to be replaced; requires `--write` in deterministic/API mode.                      |
 
-Deterministic mode writes `AGENTS.md` and `CLAUDE.md` under `<root>/<repo>/agents/`. API mode adds `GENERATED.md` with input files, usage, and dropped claims. Its prompt is bounded to 32,000 characters; dry-run lists selected files, prompt size, and approximate input tokens.
+Deterministic mode writes `AGENTS.md` and `CLAUDE.md` under `<root>/<repo>/agents/`. API mode adds `GENERATED.md` with input files, usage, normalized provider warnings, and dropped claims. Warning messages are redacted, capped at 20 entries and 500 characters each; request bodies are not recorded. Its prompt is bounded to 32,000 characters; dry-run lists selected files, prompt size, and approximate input tokens.
 
 Agent mode writes only `AGENT_PROMPT.md` in the same directory. It includes deterministic drafts, findings, and selected context; selection uses a 20,000-character budget. Dry-run lists included files, prompt size, and destination. `--write`/`--force` are rejected in this mode; review the prompt and let the coding agent draft externally.
 
@@ -194,7 +198,7 @@ API output includes:
 
 - `ONBOARDING.md`: audience, setup commands, reading path, Mermaid module map, and finding-backed fixes.
 - `ARCHITECTURE.md`: purpose, components, main flows, and evidence-backed external integration candidates.
-- `GENERATED.md`: generation record at `<root>/<repo>/GENERATED.md`, alongside the `docs/` directory.
+- `GENERATED.md`: generation record at `<root>/<repo>/GENERATED.md`, alongside the `docs/` directory, with provider warnings kept separate from dropped claims.
 - `DECISIONS.md`: optional inferred records with `--decisions`.
 
 Local import relationships inform diagram arrows; HTTP API relationships are heuristics and need review.
@@ -213,7 +217,7 @@ readyrepo plan ./service --via api --provider openai --model YOUR_MODEL_ID \
 
 Selection prioritizes cited files, project manifests, and CI configuration. API prompts are capped at 48,000 characters. Both modes list included files, current findings, and approximate input tokens; dry-run produces no files. Agent dry-run also shows the destination.
 
-API mode writes `work-plan.md` and `WORK_PLAN_GENERATED.md` under `<root>/<repo>/work-plan/`. It verifies citations, drops unsupported evidence claims, and rejects unknown finding IDs. The generation record lists provider/model, commit, usage, sent files, and dropped claims; usage falls back to estimates if not supplied by the provider.
+API mode writes `work-plan.md` and `WORK_PLAN_GENERATED.md` under `<root>/<repo>/work-plan/`. It verifies citations, drops unsupported evidence claims, and rejects unknown finding IDs. False-positive and not-applicable findings cannot become tasks; unverified findings can be assigned verification tasks, while remediation requires supported findings. The generation record lists provider/model, commit, usage, sent files, provider warnings, and dropped claims or tasks; usage falls back to estimates if not supplied by the provider.
 
 Agent mode writes `AGENT_PROMPT.md` with selected context and findings in the same directory. Plans have no `--write`, `--force`, or deterministic generation option. Review proposed tasks and effort estimates before scheduling them.
 

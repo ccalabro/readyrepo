@@ -20,29 +20,32 @@ describe("structured provider calls", () => {
           "utf8",
         ),
       ) as { summary: string; claims: string[] };
+      const model = new MockLanguageModelV3({
+        doGenerate: {
+          content: [{ type: "text", text: JSON.stringify(recorded) }],
+          finishReason: { unified: "stop", raw: "stop" },
+          usage: {
+            inputTokens: {
+              total: 8,
+              noCache: 8,
+              cacheRead: undefined,
+              cacheWrite: undefined,
+            },
+            outputTokens: { total: 4, text: 4, reasoning: undefined },
+          },
+          warnings: [],
+        },
+      });
       const provider: LlmProvider = {
         provider: providerName,
         modelId: "fixture-model",
-        model: new MockLanguageModelV3({
-          doGenerate: {
-            content: [{ type: "text", text: JSON.stringify(recorded) }],
-            finishReason: { unified: "stop", raw: "stop" },
-            usage: {
-              inputTokens: {
-                total: 8,
-                noCache: 8,
-                cacheRead: undefined,
-                cacheWrite: undefined,
-              },
-              outputTokens: { total: 4, text: 4, reasoning: undefined },
-            },
-            warnings: [],
-          },
-        }),
+        model,
       };
       const result = await generateStructured(provider, schema, "summarize");
       expect(result.output).toEqual(recorded);
       expect(result.usage.inputTokens).toBe(8);
+      expect(result.warnings).toEqual([]);
+      expect(model.doGenerateCalls[0]?.temperature).toBeUndefined();
     });
   }
 
@@ -94,5 +97,62 @@ describe("structured provider calls", () => {
     await expect(
       generateStructured(provider, schema, "summarize"),
     ).rejects.toThrow();
+  });
+
+  it("retains bounded model warnings after credential redaction", async () => {
+    const secret = `ghp_${"A".repeat(36)}`;
+    const model = new MockLanguageModelV3({
+      doGenerate: {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify({ summary: "ok", claims: [] }),
+          },
+        ],
+        finishReason: { unified: "stop", raw: "stop" },
+        usage: {
+          inputTokens: {
+            total: 8,
+            noCache: 8,
+            cacheRead: undefined,
+            cacheWrite: undefined,
+          },
+          outputTokens: { total: 4, text: 4, reasoning: undefined },
+        },
+        warnings: [{ type: "other", message: `provider note ${secret}` }],
+      },
+    });
+    const result = await generateStructured(
+      { provider: "openai", modelId: "fixture-model", model },
+      schema,
+      "summarize",
+    );
+    expect(result.warnings).toHaveLength(1);
+    expect(result.warnings[0]?.type).toBe("other");
+    expect(result.warnings[0]?.message).toContain(
+      "<redacted: matches github-token>",
+    );
+    expect(
+      result.warnings.some((warning) => warning.message.includes(secret)),
+    ).toBe(false);
+    expect(model.doGenerateCalls[0]?.temperature).toBeUndefined();
+  });
+
+  it("caps warnings and their normalized message length", async () => {
+    const { normalizeProviderWarnings } = await import(
+      "../src/llm/provider.js"
+    );
+    const warnings = normalizeProviderWarnings(
+      Array.from({ length: 25 }, (_, index) => ({
+        type: "other",
+        message: `${index}: ${"x".repeat(700)}`,
+        requestBody: "must not be copied",
+      })),
+    );
+    expect(warnings).toHaveLength(20);
+    expect(warnings.every((warning) => warning.message.length <= 500)).toBe(
+      true,
+    );
+    expect(JSON.stringify(warnings)).not.toContain("requestBody");
   });
 });

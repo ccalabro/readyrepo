@@ -3,9 +3,11 @@ import type { RepoContext } from "../src/facts/repoContext.js";
 import { verifyCitations } from "../src/llm/verifier.js";
 
 const files = {
-  "README.md": "# Project\nRun pnpm test to verify.\n",
+  "README.md": "# Project\nRun `pnpm test` to verify.\n",
   "package.json": JSON.stringify({ scripts: { test: "vitest run" } }),
   "src/index.ts": "export const ready = true;\n",
+  "src/domain/model.ts": "export type Model = {};\n",
+  "src/application/usecase.ts": "export function run() {}\n",
 };
 
 const context: RepoContext = {
@@ -89,5 +91,99 @@ describe("citation verifier", () => {
     );
     expect(result.value).toEqual({ decisions: [] });
     expect(result.dropped[0]?.reason).toContain("two verified source files");
+  });
+
+  it("accepts only in-scope directory paths in onboarding components", async () => {
+    const result = await verifyCitations(
+      {
+        components: [
+          { name: "Domain", path: "src/domain/", responsibility: "models" },
+          {
+            name: "Application",
+            path: "src/application",
+            responsibility: "use cases",
+          },
+          {
+            name: "Canonicalized",
+            path: "src/domain/./",
+            responsibility: "models",
+          },
+          { name: "File", path: "src/index.ts", responsibility: "entry" },
+          { name: "Missing", path: "src/ghost", responsibility: "nope" },
+          {
+            name: "Symlink",
+            path: "src/external-link",
+            responsibility: "outside",
+          },
+          {
+            name: "Nested checkout",
+            path: "vendor/project",
+            responsibility: "outside",
+          },
+          { name: "Absolute", path: "/src/domain", responsibility: "nope" },
+          { name: "Escape", path: "../escape", responsibility: "nope" },
+          {
+            name: "Deep escape",
+            path: "src/../../escape",
+            responsibility: "nope",
+          },
+          { name: "Windows", path: "C:\\escape", responsibility: "nope" },
+          { name: "Backslash", path: "src\\domain", responsibility: "nope" },
+          { name: "Root", path: ".", responsibility: "nope" },
+          {
+            name: "Line directory",
+            path: "src/domain/",
+            line: 1,
+            responsibility: "nope",
+          },
+        ],
+        flows: [
+          {
+            text: "Bad directory citation",
+            sources: [{ path: "src/domain/" }],
+          },
+        ],
+        readingPath: [{ path: "src/domain/", reason: "read the package" }],
+      },
+      context,
+      [],
+      { allowComponentDirectories: true },
+    );
+    expect(result.value).toEqual({
+      components: [
+        { name: "Domain", path: "src/domain", responsibility: "models" },
+        {
+          name: "Application",
+          path: "src/application",
+          responsibility: "use cases",
+        },
+        { name: "File", path: "src/index.ts", responsibility: "entry" },
+      ],
+      flows: [],
+      readingPath: [],
+    });
+    expect(result.dropped.map(({ claim }) => claim)).toEqual(
+      expect.arrayContaining([
+        "Missing: src/ghost",
+        "Symlink: src/external-link",
+        "Nested checkout: vendor/project",
+        "Absolute: /src/domain",
+        "Line directory: src/domain/",
+      ]),
+    );
+  });
+
+  it("keeps directory paths invalid outside component slots and by default", async () => {
+    const payload = {
+      components: [{ name: "Domain", path: "src/domain" }],
+      sources: [{ path: "src/domain/" }],
+      readingPath: [{ path: "src/domain/", reason: "read it" }],
+    };
+    const result = await verifyCitations(payload, context, []);
+    expect(result.value).toEqual({
+      components: [],
+      sources: [],
+      readingPath: [],
+    });
   });
 });
