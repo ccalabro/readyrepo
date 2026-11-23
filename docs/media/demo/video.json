@@ -1,0 +1,29 @@
+{
+  "title": "readyrepo: review AI coding readiness and turn findings into a plan",
+  "theme": "./readyrepo-look.json",
+  "size": "16:9",
+  "voice": "af_heart",
+  "music": false,
+  "captions": true,
+  "defaults": "0.6",
+  "language": "en",
+  "watermark": false,
+  "camera": "still",
+  "fonts": [
+    {
+      "family": "Geist",
+      "src": "assets/fonts/geist-400.woff2",
+      "weight": 400
+    },
+    {
+      "family": "Geist",
+      "src": "assets/fonts/geist-500.woff2",
+      "weight": 500
+    },
+    {
+      "family": "Geist",
+      "src": "assets/fonts/geist-600.woff2",
+      "weight": 600
+    }
+  ]
+}

@@ -72,6 +72,7 @@ import { mappingVersion } from "./normalize/severity.js";
 import { renderAgentAdditionsPrompt } from "./render/agentAdditionsPrompt.js";
 import { renderAgentPrompt } from "./render/agentPrompt.js";
 import { renderCombinedSummary } from "./render/combinedSummary.js";
+import { renderCompletion } from "./render/completion.js";
 import { renderConsole } from "./render/console.js";
 import { renderNotes } from "./render/notes.js";
 import {
@@ -504,8 +505,52 @@ async function runScan(
 
   for (const scanned of successes)
     io.stdout(`${renderConsole(scanned.document)}\n`);
+  const reportFiles = (directory: string, aggregate = false) => [
+    ...(aggregate
+      ? [resolve(directory, "index.json")]
+      : [resolve(directory, "raw/harness-score.json")]),
+    ...[
+      ["json", aggregate ? "cross-repo.json" : "findings.json"],
+      ["md", "summary.md"],
+      ["notes", "notes.txt"],
+      ["verification", "verification.md"],
+    ].flatMap(([format, filename]) =>
+      format && filename && selected.has(format)
+        ? [resolve(directory, filename)]
+        : [],
+    ),
+  ];
+  const writtenFiles = [
+    ...successes.flatMap(({ target }) =>
+      reportFiles(resolve(out, target.name, "scan-output")),
+    ),
+    ...(multi ? reportFiles(out, true) : []),
+  ];
+  const reviewDirectory = multi
+    ? out
+    : resolve(out, firstTarget.name, "scan-output");
+  const reviewFile = selected.has("md")
+    ? "summary.md"
+    : multi
+      ? "index.json"
+      : selected.has("verification")
+        ? "verification.md"
+        : selected.has("json")
+          ? "findings.json"
+          : selected.has("notes")
+            ? "notes.txt"
+            : "raw/harness-score.json";
+  io.stdout(
+    renderCompletion(
+      "Reports written:",
+      writtenFiles,
+      `open ${resolve(reviewDirectory, reviewFile)}.`,
+    ),
+  );
   if (errors.length)
-    io.stderr(`${errors.length} target(s) failed; see index.json.\n`);
+    io.stderr(
+      `${errors.length} target(s) failed; see ${resolve(out, "index.json")}.\n`,
+    );
   return outputCode;
 }
 
@@ -628,7 +673,13 @@ async function runPlan(
     }
     await mkdir(resolve(destination, ".."), { recursive: true });
     await writeFile(destination, `${prompt}\n`);
-    io.stdout("readyrepo plan wrote an agent prompt under work-plan/.\n");
+    io.stdout(
+      renderCompletion(
+        "Agent prompt written:",
+        [destination],
+        "give this prompt to a coding agent with repository access. It must generate the finished plan.",
+      ),
+    );
     return 0;
   }
   if (resolved.dryRun) return 0;
@@ -729,7 +780,14 @@ async function runPlan(
       ].join("\n")}\n`,
     );
     io.stdout(
-      `readyrepo wrote an AI-assisted work plan to ${resolve(planOut, "work-plan.md")}\n`,
+      renderCompletion(
+        "Work plan written:",
+        [
+          resolve(planOut, "work-plan.md"),
+          resolve(planOut, "WORK_PLAN_GENERATED.md"),
+        ],
+        `open ${resolve(planOut, "work-plan.md")} and review the tasks and generation record.`,
+      ),
     );
     return 0;
   } catch (error) {
@@ -930,7 +988,13 @@ async function runAgentPrompt(
     findings: scanned.document.findings,
   });
   await writeFile(destination, prompt);
-  io.stdout("readyrepo docs wrote 1 file(s) under docs/onboarding/.\n");
+  io.stdout(
+    renderCompletion(
+      "Agent prompt written:",
+      [destination],
+      "give this prompt to a coding agent with repository access. It must generate ONBOARDING.md and ARCHITECTURE.md.",
+    ),
+  );
   return 0;
 }
 
@@ -987,7 +1051,13 @@ async function runAgentAdditionsPrompt(
   }
   await mkdir(resolve(destination, ".."), { recursive: true });
   await writeFile(destination, prompt);
-  io.stdout("readyrepo agents wrote an agent prompt under agents/.\n");
+  io.stdout(
+    renderCompletion(
+      "Agent prompt written:",
+      [destination],
+      "give this prompt to a coding agent with repository access. It must generate the finished agent files.",
+    ),
+  );
   return 0;
 }
 
@@ -1261,8 +1331,30 @@ async function runLlmGeneration(
     kind === "agents" ? resolve(out, "agents") : undefined,
   );
   if (written !== 0) return written;
+  const folder =
+    kind === "agents"
+      ? resolve(out, "agents")
+      : resolve(out, "docs/onboarding");
+  const record =
+    kind === "agents"
+      ? resolve(folder, "GENERATED.md")
+      : resolve(out, "GENERATED.md");
+  const primary = resolve(
+    folder,
+    kind === "agents" ? "AGENTS.md" : "ONBOARDING.md",
+  );
   io.stdout(
-    `readyrepo ${kind} wrote ${generated.size} file(s) under ${kind === "agents" ? "agents/" : "docs/onboarding/"}.\n`,
+    renderCompletion(
+      `readyrepo ${kind} wrote:`,
+      [
+        ...[...generated.keys()].map((path) => resolve(folder, path)),
+        record,
+        ...(options.write
+          ? [...generated.keys()].map((path) => resolve(target, path))
+          : []),
+      ],
+      `open ${primary} and review the drafts and generation record before adopting them.`,
+    ),
   );
   return 0;
 }
@@ -1351,7 +1443,16 @@ async function runAgents(
     }
   }
   io.stdout(
-    `readyrepo agents wrote ${generated.size} file(s) to ${options.write ? "target and " : ""}agents/.\n`,
+    renderCompletion(
+      "Agent drafts written:",
+      [
+        ...[...generated.keys()].map((path) => resolve(agentOut, path)),
+        ...(options.write
+          ? [...generated.keys()].map((path) => resolve(target, path))
+          : []),
+      ],
+      `review ${resolve(agentOut, "AGENTS.md")} and ${resolve(agentOut, "CLAUDE.md")} before adopting them in the repository.`,
+    ),
   );
   return 0;
 }

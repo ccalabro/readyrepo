@@ -1,0 +1,30 @@
+{
+  "extends": "clean",
+  "name": "readyrepo",
+  "dark": false,
+  "bg": "#ffffff",
+  "ink": "#0f172a",
+  "muted": "#475569",
+  "surface": "#f8fafc",
+  "accent": "blue",
+  "colors": {
+    "blue": "#2563eb"
+  },
+  "background": "plain",
+  "radius": 16,
+  "transition": "fade",
+  "fonts": {
+    "display": {
+      "family": "Geist",
+      "weight": 600
+    },
+    "body": {
+      "family": "Geist",
+      "weight": 400
+    },
+    "hand": {
+      "family": "Geist",
+      "weight": 400
+    }
+  }
+}

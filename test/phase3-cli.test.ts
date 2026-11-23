@@ -245,12 +245,13 @@ describe("Phase 3 generation CLI", () => {
   it("writes an agent additions prompt without calling a provider", async () => {
     const target = await makeRepo();
     const output = join(temporary ?? "", "agent-prompt");
+    const messages: string[] = [];
     const createProvider = vi.fn();
     const errors: string[] = [];
     const code = await runCli(
       ["agents", target, "--via", "agent", "--out", output],
       {
-        stdout: () => {},
+        stdout: (text) => messages.push(text),
         stderr: (text) => errors.push(text),
       },
       process.cwd(),
@@ -258,6 +259,10 @@ describe("Phase 3 generation CLI", () => {
     );
     expect(errors).toEqual([]);
     expect(code).toBe(0);
+    expect(messages.join("")).toContain(
+      join(output, "ts-strong/agents/AGENT_PROMPT.md"),
+    );
+    expect(messages.join("")).toContain("Next: give");
     expect(createProvider).not.toHaveBeenCalled();
     const prompt = await readFile(
       join(output, "ts-strong", "agents", "AGENT_PROMPT.md"),
@@ -367,6 +372,7 @@ describe("Phase 3 generation CLI", () => {
     );
     const before = await hashTree(target);
     const output = join(temporary ?? "", "docs-out");
+    const messages: string[] = [];
     await mkdir(join(output, "ts-strong/docs/onboarding"), { recursive: true });
     await writeFile(
       join(output, "ts-strong/docs/onboarding/FIRST_WEEK.md"),
@@ -391,11 +397,17 @@ describe("Phase 3 generation CLI", () => {
         "--out",
         output,
       ],
-      { stdout: () => {}, stderr: () => {} },
+      { stdout: (text) => messages.push(text), stderr: () => {} },
       process.cwd(),
       dependenciesForData(recorded),
     );
     expect(code).toBe(0);
+    for (const filename of ["ONBOARDING.md", "ARCHITECTURE.md", "DECISIONS.md"])
+      expect(messages.join("")).toContain(
+        join(output, "ts-strong/docs/onboarding", filename),
+      );
+    expect(messages.join("")).toContain(join(output, "ts-strong/GENERATED.md"));
+    expect(messages.join("")).toContain("Next: open");
     const onboarding = await readFile(
       join(output, "ts-strong/docs/onboarding/ONBOARDING.md"),
       "utf8",

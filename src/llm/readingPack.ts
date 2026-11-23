@@ -63,13 +63,13 @@ function isPrimarySpec(path: string): boolean {
   return /^specs\/(?:.*\/)?spec\.md$/i.test(path) && !archived(path);
 }
 function architectureDoc(path: string): boolean {
-  return /architecture|getting[-_]started/i.test(path);
+  return /architecture/i.test(path);
 }
 function isAdr(path: string): boolean {
   return /^docs\/adr\/[^/]+\.md$/i.test(path);
 }
 function isToolingPath(path: string): boolean {
-  return /^(?:\.github|\.claude|\.cursor|\.agents|scripts|tools|bin)\//i.test(
+  return /^(?:(?:\.github|\.claude|\.cursor|\.agents|scripts|tools|bin|examples?|demos?)\/|docs\/(?:media|assets|examples|snippets)\/)/i.test(
     path,
   );
 }
@@ -175,7 +175,42 @@ export function selectReadingPack(
         (incoming.get(b.path) ?? 0) - (incoming.get(a.path) ?? 0) ||
         a.path.localeCompare(b.path),
     )[0];
-  const runtime = rootHandler ?? composition ?? serviceRuntime ?? importHub;
+  let declaredCli: SendableFile | undefined;
+  try {
+    const manifest: unknown = JSON.parse(
+      available.get("package.json")?.content ?? "{}",
+    );
+    const bin =
+      manifest && typeof manifest === "object" && "bin" in manifest
+        ? manifest.bin
+        : undefined;
+    const entries =
+      typeof bin === "string"
+        ? [bin]
+        : bin && typeof bin === "object"
+          ? Object.values(bin).filter(
+              (value): value is string => typeof value === "string",
+            )
+          : [];
+    for (const entry of entries.sort()) {
+      const path = posix.normalize(entry.replace(/^\.\//, ""));
+      if (posix.isAbsolute(path) || path === ".." || path.startsWith("../"))
+        continue;
+      const source = path
+        .replace(/^(?:dist|build|lib)\//, "src/")
+        .replace(/\.[cm]?js$/, "");
+      declaredCli =
+        eligible.find((file) => file.path === path) ??
+        [".ts", ".mts", ".cts", ".js", ".mjs", ".cjs"].flatMap((extension) =>
+          eligible.filter((file) => file.path === `${source}${extension}`),
+        )[0];
+      if (declaredCli) break;
+    }
+  } catch {
+    // Missing, malformed, or truncated manifest: retain the source-based selection.
+  }
+  const runtime =
+    rootHandler ?? composition ?? declaredCli ?? serviceRuntime ?? importHub;
   seat(runtime?.path, "runtime-entry");
   if (composition && composition.path !== runtime?.path)
     seat(composition.path, "composition-root");

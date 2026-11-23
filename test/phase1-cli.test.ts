@@ -197,6 +197,15 @@ describe("Phase 1 CLI", () => {
       ).root,
     ).toBe(".");
     expect(stdout.join("\n")).toContain("readyrepo scan");
+    for (const file of [
+      "findings.json",
+      "notes.txt",
+      "verification.md",
+      "raw/harness-score.json",
+    ])
+      expect(stdout.join("")).toContain(join(scanOutput, file));
+    expect(stdout.join("")).toContain("Next: open");
+    expect(stdout.join("")).not.toContain(join(scanOutput, "summary.md"));
     const explained: string[] = [];
     expect(
       await runCli(["explain", report.findings[0].id, "--out", scanOutput], {
@@ -267,6 +276,26 @@ describe("Phase 1 CLI", () => {
     ).toBe(3);
   });
 
+  it("opens the raw report when an explicit empty format selection writes no human report", async () => {
+    const target = await makeRepo();
+    const output = join(dirname(target), "raw-only-output");
+    const stdout: string[] = [];
+    const code = await runCli(
+      ["scan", target, "--format", "", "--out", output],
+      {
+        stdout: (text) => stdout.push(text),
+        stderr: () => {},
+      },
+    );
+    expect(code).toBe(0);
+    const directory = join(output, "py-strong", "scan-output");
+    expect(await readdir(directory)).toEqual(["raw"]);
+    expect(stdout.join("")).toContain(
+      `Next: open ${join(directory, "raw/harness-score.json")}.`,
+    );
+    expect(stdout.join("")).not.toContain(join(directory, "notes.txt"));
+  });
+
   it("writes no-LLM agent files to the output and protects target files until forced", async () => {
     const target = await makeRepo();
     const before = await hashTree(target);
@@ -281,6 +310,9 @@ describe("Phase 1 CLI", () => {
     ).toBe(0);
     const agentsOutput = join(output, "py-strong", "agents");
     expect(await readdir(agentsOutput)).toEqual(["AGENTS.md", "CLAUDE.md"]);
+    expect(ioText.join("")).toContain(join(agentsOutput, "AGENTS.md"));
+    expect(ioText.join("")).toContain(join(agentsOutput, "CLAUDE.md"));
+    expect(ioText.join("")).toContain("Next: review");
     expect(await hashTree(target)).toBe(before);
     expect(
       await runCli(
@@ -437,7 +469,11 @@ describe("Phase 1 CLI", () => {
     }
     const targets = join(fixtures, "multi-repo/targets.yaml");
     const output = join(temporary, "output");
-    const io = { stdout: () => {}, stderr: () => {} };
+    const messages: string[] = [];
+    const io = {
+      stdout: (text: string) => messages.push(text),
+      stderr: () => {},
+    };
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-10-31T00:00:00.000Z"));
     const code = await runCli(
@@ -452,6 +488,15 @@ describe("Phase 1 CLI", () => {
       ],
       io,
     );
+    const printedPaths = messages
+      .join("")
+      .split("\n")
+      .filter((line) => line.startsWith(`- ${output}`))
+      .map((line) => line.slice(2));
+    expect(printedPaths).toContain(join(output, "index.json"));
+    expect(printedPaths.length).toBeGreaterThan(1);
+    for (const path of printedPaths)
+      expect((await stat(path)).isFile()).toBe(true);
     expect(code).toBe(4);
     const index = indexSchema.parse(
       JSON.parse(await readFile(join(output, "index.json"), "utf8")),

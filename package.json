@@ -1,7 +1,7 @@
 {
   "name": "readyrepo",
   "version": "0.1.0",
-  "description": "Wrap harness-score and add evidence-based findings and summaries for AI coding readiness.",
+  "description": "Scan Git repositories for AI coding readiness and generate evidence-backed work plans, agent instructions, and onboarding docs.",
   "license": "Apache-2.0",
   "packageManager": "pnpm@12.16.1",
   "type": "module",
@@ -43,5 +43,13 @@
     "tsup": "^8.5.0",
     "typescript": "^5.9.0",
     "vitest": "5.0.5"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ccalabro/readyrepo.git"
+  },
+  "homepage": "https://github.com/ccalabro/readyrepo#readme",
+  "bugs": {
+    "url": "https://github.com/ccalabro/readyrepo/issues"
   }
 }

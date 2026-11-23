@@ -257,3 +257,42 @@ describe("reading pack", () => {
     expect(selected.missingRuntime).toBe(true);
   });
 });
+
+it("uses a declared CLI source entry and keeps documentation media out of service context", () => {
+  const files = [
+    { path: "README.md", content: "# Tool\n[Media](docs/media/README.md)\n" },
+    {
+      path: "package.json",
+      content: JSON.stringify({ bin: { tool: "dist/cli.js" } }),
+    },
+    {
+      path: "src/cli.ts",
+      content: 'import { value } from "./schema.js";\nconsole.log(value);',
+    },
+    { path: "src/schema.ts", content: "export const value = {};" },
+    {
+      path: "src/helper.ts",
+      content: 'import { value } from "./schema.js";\nexport { value };',
+    },
+    { path: "docs/media/README.md", content: "# Rendering a demo\n" },
+    { path: "docs/media/demo/scenes.js", content: "export default {};" },
+  ];
+  const pack = selectReadingPack(files, buildRepositoryGraph(files));
+  expect(pack.files.find((file) => file.role === "runtime-entry")?.path).toBe(
+    "src/cli.ts",
+  );
+  expect(pack.files.some((file) => file.role === "service-guide")).toBe(false);
+});
+
+it("treats a linked first-run guide as orientation rather than an architecture specification", () => {
+  const files = [
+    file("README.md", "# Tool\n[Start](docs/getting-started.md)\n"),
+    file("docs/getting-started.md", "# Install and run your first scan\n"),
+    file("src/cli.ts", "console.log('cli');"),
+  ];
+  const pack = packFor(files);
+  expect(pack.files.find(({ role }) => role === "docs-entry")?.path).toBe(
+    "docs/getting-started.md",
+  );
+  expect(pack.missingSpec).toBe(true);
+});

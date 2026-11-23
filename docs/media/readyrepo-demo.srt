@@ -1,0 +1,179 @@
+1
+00:00:00,410 --> 00:00:05,690
+readyrepo is an open-source command-line
+tool for reviewing how prepared your Git
+
+2
+00:00:05,690 --> 00:00:08,980
+repositories are for
+AI-assisted development.
+
+3
+00:00:09,340 --> 00:00:11,230
+It gives you findings with evidence,
+
+4
+00:00:11,600 --> 00:00:15,370
+a proposed work plan,
+and drafts for repository guidance.
+
+5
+00:00:16,583 --> 00:00:21,253
+Use it before an AI rollout or a client
+handoff to decide where to focus.
+
+6
+00:00:21,633 --> 00:00:22,703
+We'll cover installation,
+
+7
+00:00:23,293 --> 00:00:26,403
+then scan, explain,
+plan, agents, and docs.
+
+8
+00:00:27,483 --> 00:00:32,753
+Install globally with npm,
+or use npx without a global installation.
+
+9
+00:00:33,063 --> 00:00:35,453
+Open help to see the available commands.
+
+10
+00:00:36,550 --> 00:00:38,740
+Scan reviews repository guidance,
+
+11
+00:00:39,210 --> 00:00:40,060
+project commands,
+
+12
+00:00:40,470 --> 00:00:41,320
+test configuration,
+
+13
+00:00:41,930 --> 00:00:43,120
+and CI setup.
+
+14
+00:00:43,440 --> 00:00:45,570
+Open the summary and source evidence.
+
+15
+00:00:45,995 --> 00:00:50,795
+The scan runs locally without executing
+your application or calling an AI
+
+16
+00:00:50,795 --> 00:00:51,525
+provider.
+
+17
+00:00:52,650 --> 00:00:57,940
+Pass several repository paths for a
+combined review and individual reports.
+
+18
+00:00:58,305 --> 00:01:02,635
+A targets file makes the same
+team or client review repeatable.
+
+19
+00:01:03,517 --> 00:01:05,227
+Explain shows the observation,
+
+20
+00:01:05,717 --> 00:01:09,887
+assessment, evidence,
+and suggested action for a saved finding.
+
+21
+00:01:10,182 --> 00:01:13,812
+Understand the context before
+deciding what needs to change.
+
+22
+00:01:14,783 --> 00:01:18,113
+Plan turns findings into
+proposed tasks with evidence,
+
+23
+00:01:18,603 --> 00:01:19,393
+effort estimates,
+
+24
+00:01:19,803 --> 00:01:21,193
+and verification steps.
+
+25
+00:01:21,538 --> 00:01:25,448
+Coding agent delivery writes a
+prompt for your existing agent.
+
+26
+00:01:25,698 --> 00:01:28,568
+Generate a separate plan
+for each repository.
+
+27
+00:01:29,817 --> 00:01:31,567
+For direct API generation,
+
+28
+00:01:32,157 --> 00:01:35,927
+configure a provider key,
+choose a model, and authorize sending.
+
+29
+00:01:36,247 --> 00:01:38,997
+You get the finished plan
+and a generation record.
+
+30
+00:01:39,307 --> 00:01:40,797
+Review before scheduling.
+
+31
+00:01:41,817 --> 00:01:46,417
+Agents drafts documented commands and
+boundaries into repository instruction
+
+32
+00:01:46,417 --> 00:01:47,427
+files.
+
+33
+00:01:47,752 --> 00:01:50,742
+Local generation needs no provider key.
+
+34
+00:01:51,717 --> 00:01:55,487
+Docs prepares onboarding and
+architecture drafts with reading paths,
+
+35
+00:01:55,797 --> 00:01:56,767
+source references,
+
+36
+00:01:57,197 --> 00:01:58,267
+and a local map.
+
+37
+00:01:58,592 --> 00:02:01,302
+Choose coding agent or API delivery.
+
+38
+00:02:02,350 --> 00:02:04,560
+Try readyrepo on one repository.
+
+39
+00:02:05,275 --> 00:02:08,015
+Turn your next review into a
+plan your team can discuss,
+
+40
+00:02:08,015 --> 00:02:11,085
+and guidance your coding agents can use.
+

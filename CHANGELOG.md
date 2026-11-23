@@ -16,10 +16,17 @@ All notable changes to readyrepo are documented here. The format follows [Keep a
 
 ### Changed
 
+- Lead public documentation with npm/npx installation, a scan → explain → plan walkthrough, multi-repository examples, and a visual self-scan showcase.
+- Print resolved output files and a next action after successful commands.
+- Supply only supported suggested fixes to onboarding generation; retain uncertain and rejected findings as triage context.
+
 - Standardize docs output at `<out>/<repository>/docs/onboarding/`, matching the output-root convention of other generators. Remove a manually appended repository name from docs `--out`; existing outputs are not moved.
 - Reject unsupported `excludedPaths` configuration instead of silently ignoring it. `sendAllowlist` continues to restrict AI input only.
 
 ### Fixed
+
+- Stop treating explicit package executors as missing package scripts, and keep showcase source files out of application reading context.
+- Resolve checked-in CLI source for declared package binaries and treat first-run guides as orientation rather than architecture specs.
 
 - Quote Mermaid edge labels so HTTP heuristic counts render as text instead of invalid flowchart syntax.
 

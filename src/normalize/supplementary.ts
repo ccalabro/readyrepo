@@ -125,8 +125,13 @@ function commandContext(command: string, files: string[]): string | undefined {
   const tokens = tokenize(command);
   const tool = tokens?.[0];
   if (!tool) return undefined;
-  if (["pnpm", "npm", "yarn", "bun"].includes(tool))
+  if (["pnpm", "npm", "yarn", "bun"].includes(tool)) {
+    // Executors invoke binaries, not package scripts; a manifest cannot prove them missing.
+    const executors =
+      tool === "bun" ? ["x"] : tool === "npm" ? ["exec", "x"] : ["exec", "dlx"];
+    if (executors.includes(tokens?.[1] ?? "")) return undefined;
     return files.includes("package.json") ? "package.json" : undefined;
+  }
   if (["uv", "pytest", "ruff", "mypy", "pyright"].includes(tool))
     return files.includes("pyproject.toml") ? "pyproject.toml" : undefined;
   if (tool === "make")

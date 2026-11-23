@@ -1,6 +1,6 @@
 # CLI reference
 
-This reference describes the current implementation in `src/cli.ts`. From a built checkout, replace `readyrepo` with `node dist/cli.js`. Requires Node.js 20 or newer.
+For a guided first run, start with [Getting started](docs/getting-started.md). This reference covers every command and option. Examples use the installed `readyrepo` command (`npm install --global readyrepo`), or prefix it with `npx` for a one-off invocation. Requires Node.js 20 or newer. See [source setup](CONTRIBUTING.md#develop-locally) for development.
 
 ```sh
 readyrepo --version
@@ -14,10 +14,10 @@ readyrepo <command> --help
 | ---------------------------------------- | ---------------------------------------------------- |
 | Assess readiness and collect evidence    | `scan <paths...>` or `scan --targets <file>`         |
 | Inspect a saved finding                  | `explain <finding-id> --out <scan-output-directory>` |
+| Prepare a 30/60/90-day plan              | `plan <target> --via api` or `--via agent`           |
 | Draft agent instructions without AI      | `agents <target> --no-llm`                           |
 | Draft agent instructions with AI         | `agents <target> --via api` or `--via agent`         |
 | Prepare onboarding and architecture docs | `docs <target> --via api` or `--via agent`           |
-| Prepare a 30/60/90-day plan              | `plan <target> --via api` or `--via agent`           |
 
 ## Output paths and configuration
 
@@ -30,6 +30,8 @@ Let **root** be `--out`, otherwise `outputDir` from configuration, otherwise `re
 | `agents` (all modes)             | `<root>/<repo>/agents/`          |
 | `plan` (all modes)               | `<root>/<repo>/work-plan/`       |
 | `docs` (all modes)               | `<root>/<repo>/docs/onboarding/` |
+
+Successful commands print resolved artifact paths and a next step. Raw scans keep stdout as JSON, and dry-runs describe previews without claiming files were written.
 
 All generators treat `--out` and configured `outputDir` as an output root and append the repository name. **Migration:** docs previously treated explicit/configured output as the repository directory. Remove a manually appended repository name from `--out` to avoid double nesting; existing reports are not moved.
 
@@ -192,22 +194,24 @@ readyrepo docs ./service --via api --provider openai --model YOUR_MODEL_ID \
 | `--write`         | API mode also copies generated documents into the target and prints diffs.                                            |
 | `--force`         | Permit replacement of existing target files; requires `--write`.                                                      |
 
-API mode uses a reading pack: root guide, docs entry, runtime entry, and an optional primary spec when available. To fit the 32,000-character prompt limit, it shortens the spec, runtime entry, then root guide. Dry-run shows roles, complete/truncated status, prompt size, and estimated tokens. Repository graph information supplies the local module map and service candidates.
+API mode uses a reading pack: root guide, docs entry, runtime entry, and optional composition root, service guide, and primary spec when available. Graph metadata has its own bounded budget. To fit the 32,000-character prompt limit, it shortens the spec, service guide, docs entry, composition root, runtime entry, then root guide. Optional entries may be omitted if needed. Dry-run shows roles, complete/truncated status, prompt size, and estimated tokens. Repository graph information supplies the local module map and service candidates.
 
-API output includes:
+API output includes (finished drafts, not an agent prompt):
 
 - `ONBOARDING.md`: audience, setup commands, reading path, Mermaid module map, and finding-backed fixes.
 - `ARCHITECTURE.md`: purpose, components, main flows, and evidence-backed external integration candidates.
 - `GENERATED.md`: generation record at `<root>/<repo>/GENERATED.md`, alongside the `docs/` directory, with provider warnings kept separate from dropped claims.
 - `DECISIONS.md`: optional inferred records with `--decisions`.
 
+Only deterministically supported findings are supplied as suggested-fix candidates; uncertain and dismissed findings remain triage context. An empty suggested-fix list is valid. The final assessment filter still checks provider suggestions.
+
 Local import relationships inform diagram arrows; HTTP API relationships are heuristics and need review.
 
-Agent mode writes only `docs/onboarding/AGENT_PROMPT.md` under the docs output root. It names reading paths and findings rather than inlining source contents, and tells the coding agent to draft both documents in its own workspace. The prompt includes the local repository location. Dry-run lists reading order and prompt destination, without a token estimate or API-style truncation report. `--decisions`, `--write`, and `--force` are rejected in this mode.
+Agent mode writes only `<root>/<repo>/docs/onboarding/AGENT_PROMPT.md`. It does not create finished documents; give the prompt to your coding agent to generate them. It names reading paths and findings rather than inlining source contents, and tells the coding agent to draft both documents in its own workspace. The prompt includes the local repository location. Dry-run lists reading order and prompt destination, without a token estimate or API-style truncation report. `--decisions`, `--write`, and `--force` are rejected in this mode.
 
 ## `plan <target>`
 
-Generate an optional repository-specific 30/60/90-day work plan. The deterministic work order in a scan summary remains available without AI.
+Generate an optional repository-specific 30/60/90-day work plan. This command takes one target; after a multi-repository scan, invoke it separately for each repository that needs a plan. It does not produce a combined multi-repository plan. The deterministic work order in a scan summary remains available without AI.
 
 ```sh
 readyrepo plan ./service --via agent --out /tmp/reports
@@ -219,7 +223,7 @@ Selection prioritizes cited files, project manifests, and CI configuration. API 
 
 API mode writes `work-plan.md` and `WORK_PLAN_GENERATED.md` under `<root>/<repo>/work-plan/`. It verifies citations, drops unsupported evidence claims, and rejects unknown finding IDs. False-positive and not-applicable findings cannot become tasks; unverified findings can be assigned verification tasks, while remediation requires supported findings. The generation record lists provider/model, commit, usage, sent files, provider warnings, and dropped claims or tasks; usage falls back to estimates if not supplied by the provider.
 
-Agent mode writes `AGENT_PROMPT.md` with selected context and findings in the same directory. Plans have no `--write`, `--force`, or deterministic generation option. Review proposed tasks and effort estimates before scheduling them.
+Agent mode writes only `AGENT_PROMPT.md` with selected context and findings in the same directory. Give it to your coding agent to create the finished plan; a prompt file is not an API-generated work plan. Plans have no `--write`, `--force`, or deterministic generation option. Review proposed tasks and effort estimates before scheduling them.
 
 ## Privacy and target writes
 
@@ -238,25 +242,3 @@ Use an output directory outside the target to keep generation artifacts external
 | `4`  | Multi-target scan had one or more target failures; inspect `index.json`.                                              |
 
 Error handling is not yet uniform: `agents` and `docs` map caught runtime errors to 2. Scripts should treat any nonzero code as failure and inspect stderr or the scan index.
-
-## Command improvement review
-
-The following issues from the original review have been fixed:
-
-| Area                | Current behavior                                                                                                |
-| ------------------- | --------------------------------------------------------------------------------------------------------------- |
-| Output layout       | All generators append the repository name to the output root, including docs. See migration note above.         |
-| Severity gates      | `scan --fail-on` evaluates repository and cross-repository findings.                                            |
-| Ignored flags       | Raw scans and agent delivery reject incompatible options before scanning.                                       |
-| Unused exclusions   | Configuration rejects unsupported `excludedPaths`.                                                              |
-| Dry-run credentials | API previews require a provider/model but no API key. Live generation still checks credentials before scanning. |
-
-Remaining recommendations are separate follow-up work:
-
-| Priority | Command                   | Improvement                                                                                            |
-| -------- | ------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Medium   | Output-producing commands | Print every resolved artifact path in success messages and standardize preview details across modes.   |
-| Medium   | `explain`                 | Support a report root plus repository selector and structured JSON output.                             |
-| Medium   | `plan`                    | Consider consuming saved findings with commit validation to prevent drift between review and planning. |
-| Medium   | All commands              | Normalize parse/runtime exit codes and define a machine-readable error contract.                       |
-| Medium   | API generation            | Record maintainer-authorized provider smoke runs; keep normal tests offline.                           |

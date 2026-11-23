@@ -485,3 +485,62 @@ describe("documentation context selection", () => {
     expect(largeByPath.get(guide)).toBe(stillLarge[0]?.content);
   });
 });
+
+describe("onboarding suggestion boundaries", () => {
+  it("gives the model a supported-only fix allowlist and strips triage remediation", () => {
+    const supported: Finding = {
+      ...finding,
+      id: "AIR-M1",
+      remediation: "Document the existing setup command.",
+      assessment: {
+        verdict: "supported",
+        reason: "The guide omits setup.",
+        evidence: [],
+      },
+    };
+    const rejected: Finding = {
+      ...finding,
+      id: "AIR-H1",
+      remediation: "UNSUPPORTED_REMEDIATION_DO_NOT_SUGGEST",
+      assessment: {
+        verdict: "false-positive",
+        reason: "CI exists.",
+        evidence: [],
+      },
+    };
+    const unverified: Finding = {
+      ...rejected,
+      id: "AIR-M2",
+      assessment: undefined,
+    };
+    const prompt = buildOnboardingPrompt(
+      [],
+      [supported, rejected, unverified],
+      false,
+      { files: [], edges: [], serviceCandidates: [] },
+    );
+    const fixes = JSON.parse(
+      prompt.split("Allowed suggested fixes: ")[1]?.split("\n\n")[0] ?? "null",
+    );
+    expect(fixes).toEqual([
+      expect.objectContaining({
+        id: "AIR-M1",
+        remediation: supported.remediation,
+      }),
+    ]);
+    expect(prompt).toContain("Triage findings (not tasks):");
+    expect(prompt).toContain("AIR-H1");
+    expect(prompt).toContain("CI exists.");
+    expect(prompt).not.toContain(rejected.remediation);
+  });
+
+  it("explicitly requests no suggested fixes when none is supported", () => {
+    const prompt = buildOnboardingPrompt([], [finding], false, {
+      files: [],
+      edges: [],
+      serviceCandidates: [],
+    });
+    expect(prompt).toContain("Allowed suggested fixes: []");
+    expect(prompt).toContain("Return firstTasks: []");
+  });
+});

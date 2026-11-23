@@ -779,6 +779,7 @@ describe("optional LLM work plan", () => {
   });
 
   it("writes a cited AI plan only after explicit provider consent", async () => {
+    const messages: string[] = [];
     vi.stubEnv("OPENAI_API_KEY", "fixture-key");
     const target = await makeRepo();
     const out = join(temporary ?? "", "plan-out");
@@ -823,7 +824,7 @@ describe("optional LLM work plan", () => {
         out,
       ],
       {
-        stdout: () => {},
+        stdout: (text) => messages.push(text),
         stderr: (text) => {
           throw new Error(text);
         },
@@ -833,6 +834,10 @@ describe("optional LLM work plan", () => {
     );
     expect(code).toBe(0);
     const planOut = join(out, "ts-strong", "work-plan");
+    expect(messages.join("")).toContain(
+      join(planOut, "WORK_PLAN_GENERATED.md"),
+    );
+    expect(messages.join("")).toContain("Next: open");
     const rendered = await readFile(join(planOut, "work-plan.md"), "utf8");
     expect(rendered).toContain("AIR-M1");
     expect(rendered).toContain("package.json:4");

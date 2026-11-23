@@ -80,3 +80,27 @@ describe("command reference classification", () => {
     ).toBe(true);
   });
 });
+
+it("does not call package executors missing scripts while retaining explicit script validation", async () => {
+  const files: Record<string, string> = {
+    "AGENTS.md":
+      "`corepack pnpm exec node dist/cli.js scan .`\n`pnpm dlx example-tool`\n`npm exec -- vitest`\n`yarn dlx example-tool`\n`bun x example-tool`\n`pnpm run exec`\n`pnpm x`\n",
+    "package.json": JSON.stringify({ scripts: { test: "vitest" } }),
+  };
+  const context: RepoContext = {
+    root: "/fixture",
+    git: async () => "",
+    listFiles: async () => Object.keys(files),
+    readText: async (path) => files[path] ?? null,
+  };
+  const findings = (await runSupplementaryChecks(context)).filter(
+    (finding) => finding.source.check === "READY-01",
+  );
+  expect(findings).toHaveLength(2);
+  expect(findings.map((finding) => finding.observation).join(" ")).toContain(
+    "pnpm run exec",
+  );
+  expect(findings.map((finding) => finding.observation).join(" ")).toContain(
+    "pnpm x",
+  );
+});

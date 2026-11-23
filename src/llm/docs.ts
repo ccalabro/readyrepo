@@ -148,6 +148,33 @@ export function buildOnboardingPrompt(
   graph: RepositoryGraph,
 ) {
   const readingPack = selectReadingPack(files, graph);
+  const supported = findings.filter(
+    (finding) => findingVerdict(finding) === "supported",
+  );
+  const triage = findings.filter(
+    (finding) => findingVerdict(finding) !== "supported",
+  );
+  const findingContext = ({
+    id,
+    title,
+    severity,
+    source,
+    observation,
+    evidence,
+    assessment,
+  }: Finding) => ({
+    id,
+    title,
+    severity,
+    source,
+    observation,
+    evidence,
+    assessment: assessment ?? {
+      verdict: "unverified",
+      reason: "No deterministic assessment is recorded.",
+      evidence: [],
+    },
+  });
   return [
     "Return only the requested structured onboarding document data. Every descriptive claim must cite existing paths and, when useful, line numbers. Prefer the supplied deterministic reading paths and do not infer a runtime entry when none is selected.",
     "Flows must have 1–3 steps with exact path and line citations. Choose 4–6 existing files for the reading path. Start with the repository guide (README, AGENTS.md, or CLAUDE.md), then the runtime entry point, then one domain flow. Do not include review-bot config, ticket specs, or workflow tooling unless that file is the repository's architecture guide.",
@@ -160,7 +187,11 @@ export function buildOnboardingPrompt(
     includeDecisions
       ? "Return 3–6 inferred decision records, each with at least two cited files. Mark no decision as certain."
       : "Return an empty decisions array.",
-    `Findings: ${JSON.stringify(findings.map(({ id, title, severity, source, observation, remediation, evidence, assessment }) => ({ id, title, severity, source, observation, remediation, evidence, assessment: assessment ?? { verdict: "unverified", reason: "No deterministic assessment is recorded.", evidence: [] } })))}`,
+    supported.length
+      ? "Populate firstTasks only from Allowed suggested fixes. A short or empty list is valid; do not add tasks to reach a quota."
+      : "Return firstTasks: []. There are no supported suggested fixes. Keep review leads in Triage; do not invent replacement chores.",
+    `Allowed suggested fixes: ${JSON.stringify(supported.map((finding) => ({ ...findingContext(finding), remediation: finding.remediation })))}`,
+    `Triage findings (not tasks): ${JSON.stringify(triage.map(findingContext))}`,
     `Repository map: ${compactGraphSummary(graph, files)}`,
     `Repository files: ${JSON.stringify(files)}`,
   ].join("\n\n");
