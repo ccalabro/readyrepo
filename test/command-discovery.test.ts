@@ -16,6 +16,31 @@ function context(files: Record<string, string>): RepoContext {
 }
 
 describe("documented command discovery", () => {
+  it("uses npm run for custom scripts while preserving the npm test shortcut", async () => {
+    const found = await discoverCommands(
+      context({
+        "package.json": JSON.stringify({
+          scripts: {
+            test: "vitest run",
+            build: "vite build",
+            lint: "eslint .",
+            format: "prettier --check .",
+            typecheck: "tsc --noEmit",
+          },
+        }),
+      }),
+    );
+    expect(found.map(({ command }) => command).sort()).toEqual(
+      [
+        "npm test",
+        "npm run build",
+        "npm run lint",
+        "npm run format",
+        "npm run typecheck",
+      ].sort(),
+    );
+  });
+
   it("preserves scoped Python tasks from mise and active CI without inventing broad checks", async () => {
     const found = await discoverCommands(
       context({

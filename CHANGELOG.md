@@ -6,6 +6,8 @@ All notable changes to readyrepo are documented here. The format follows [Keep a
 
 ### Added
 
+- Add engineering work plans with ordered tasks, implementation steps, acceptance criteria, prerequisites, and validation commands checked against documented command provenance.
+- Add `plan --from` for a matching clean saved scan, retaining finding IDs and recording input provenance without rescanning.
 - Add optional finding assessments with legacy 1.0 compatibility; explicit false-positive and not-applicable verdicts are excluded from gates and actionable counts.
 - Record bounded, redacted provider warnings in agent, onboarding, and plan generation records without forcing a sampling parameter.
 
@@ -16,6 +18,7 @@ All notable changes to readyrepo are documented here. The format follows [Keep a
 
 ### Changed
 
+- Make engineering tasks the default `plan` style; use `--style roadmap` for the existing 30/60/90-day consulting format.
 - Lead public documentation with npm/npx installation, a scan → explain → plan walkthrough, multi-repository examples, and a visual self-scan showcase.
 - Print resolved output files and a next action after successful commands.
 - Supply only supported suggested fixes to onboarding generation; retain uncertain and rejected findings as triage context.
@@ -25,6 +28,7 @@ All notable changes to readyrepo are documented here. The format follows [Keep a
 
 ### Fixed
 
+- Use `npm run` for discovered custom package scripts so generated validation recipes do not suggest unsupported commands such as `npm build` or `npm lint`.
 - Stop treating explicit package executors as missing package scripts, and keep showcase source files out of application reading context.
 - Resolve checked-in CLI source for declared package binaries and treat first-run guides as orientation rather than architecture specs.
 

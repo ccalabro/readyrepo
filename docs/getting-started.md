@@ -83,7 +83,24 @@ readyrepo plan ./api --via agent --out /tmp/readyrepo-review
 
 Open `/tmp/readyrepo-review/api/work-plan/AGENT_PROMPT.md`, give it to your coding agent with access to `./api`, and have it follow the instructions. This is **only a prompt**, not a generated plan. readyrepo needs no provider key for this route; your agent uses its own model and permissions.
 
-Plans propose tasks, source evidence, engineer-day estimates, verification criteria, and justified 30/60/90-day scheduling. They distinguish unresolved verification from supported remediation. Empty later windows are valid; review the draft before scheduling work.
+The default engineering plan starts with up to three tasks, followed by an ordered backlog. Each task has finding references, cited evidence, implementation steps, acceptance criteria, prerequisites, and an engineer-day effort range. Documented validation commands include their working directory and source; readyrepo does not execute them. Unresolved findings become verification work, while remediation requires supported findings. Review each draft before implementation.
+
+### Reuse the findings you reviewed
+
+```sh
+readyrepo plan ./api --from /tmp/readyrepo-review/api/scan-output/findings.json \
+  --via agent --out /tmp/readyrepo-review
+```
+
+`--from` skips the readiness scan and retains that report's finding IDs. You can pass the `scan-output` directory instead of the file. Both the recorded scan and current checkout must be clean, with matching repository name and commit; scan to an external directory. If you have uncommitted changes, omit `--from` to plan from a fresh scan, or commit/stash them and create a new clean scan. Existing reports cannot reliably identify dirty contents. Combined reports are not accepted. A scan timestamp and file digest identify the saved input in the prompt or API generation record.
+
+### Choose a consulting roadmap
+
+```sh
+readyrepo plan ./api --style roadmap --via agent --out /tmp/readyrepo-review
+```
+
+`--style roadmap` retains justified 30/60/90-day windows; later windows may remain empty. Both styles work through a coding agent or direct API generation, and both accept `--from`.
 
 ### Generate a finished plan through an API
 
@@ -122,7 +139,7 @@ readyrepo plan ./api --via agent --out /tmp/readyrepo-review
 readyrepo plan ./web --via agent --out /tmp/readyrepo-review
 ```
 
-There is no combined multi-repository plan command. Planning rescans each target; it does not load the saved combined report. Use the combined scan to decide which repository needs attention, then generate and review that repository's plan. The scan summary also provides a deterministic work order without AI.
+There is no combined multi-repository plan command. Planning rescans each target unless `--from` selects that repository's matching clean saved scan; it does not load the saved combined report. Use the combined scan to decide which repository needs attention, then generate and review that repository's plan. The scan summary also provides a deterministic work order without AI.
 
 ## 4. Draft agent instructions and documentation
 

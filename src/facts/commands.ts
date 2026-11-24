@@ -121,7 +121,7 @@ export async function discoverCommands(
                     ? "build"
                     : undefined;
         if (!purpose) continue;
-        const command = `${manager} ${name}`;
+        const command = `${manager}${manager === "npm" && name !== "test" ? " run" : ""} ${name}`;
         commands.push(
           commandEntry(
             command,

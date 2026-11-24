@@ -75,7 +75,18 @@ readyrepo plan ./api --via api \
 
 **Coding-agent mode creates only `api/work-plan/AGENT_PROMPT.md`.** Give that prompt to your coding agent to produce the finished plan. **API mode generates `api/work-plan/work-plan.md` directly**, alongside a generation record. Configure the provider key, remove `--dry-run`, and approve the confirmation; scripts must add `--yes`.
 
-Plans propose tasks, evidence, effort estimates, and justified placement in 30/60/90-day windows. Supported findings can become remediation; unresolved leads become verification work. Later windows can stay empty. Review the plan before scheduling it.
+The default **engineering plan** starts with up to three recommended tasks, then an ordered backlog. Each task includes finding references, source evidence, implementation steps, acceptance criteria, prerequisites, and an effort range. Validation commands must match documented commands and working directories; execution remains unverified. Supported findings can become remediation; unresolved leads become verification work.
+
+To plan from the exact findings you already reviewed, use a saved scan from the same clean checkout. To prepare a consulting roadmap, choose `--style roadmap`:
+
+```sh
+readyrepo plan ./api --from /tmp/readyrepo-review/api/scan-output \
+  --via agent --out /tmp/readyrepo-review
+
+readyrepo plan ./api --style roadmap --via agent --out /tmp/readyrepo-review
+```
+
+`--from` accepts the per-repository `findings.json` or its folder and skips rescanning. Both the saved scan and current checkout must be clean, with matching repository name and commit. Otherwise, omit `--from` for a fresh scan. The roadmap uses justified 30/60/90-day windows; later windows can stay empty. Review all generated recommendations before implementation.
 
 **Plan one repository at a time.** After a multi-repository scan, generate a plan for each target you want to work on:
 
@@ -84,7 +95,7 @@ readyrepo plan ./api --via agent --out /tmp/readyrepo-review
 readyrepo plan ./web --via agent --out /tmp/readyrepo-review
 ```
 
-Plans rescan their target; they do not consume the earlier saved report or create one combined multi-repository plan. The scan summary also provides a deterministic work order without AI. [Complete API example →](docs/getting-started.md#3-explain-findings-and-plan-the-work)
+Plans rescan their target unless `--from` selects its saved report. They do not create one combined multi-repository plan. The scan summary also provides a deterministic work order without AI. [Complete API example →](docs/getting-started.md#3-explain-findings-and-plan-the-work)
 
 ## 4. Draft agent instructions
 

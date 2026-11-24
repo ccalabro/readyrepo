@@ -1,10 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { cp, mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { cp, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { MockLanguageModelV3 } from "ai/test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
+import { harnessScoreAdapter } from "../src/adapters/harness-score.js";
 import { type CliDependencies, runCli } from "../src/cli.js";
 import {
   buildWorkPlanPrompt,
@@ -135,6 +136,7 @@ describe("optional LLM work plan", () => {
   afterEach(async () => {
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
     if (temporary) await rm(temporary, { recursive: true, force: true });
     temporary = undefined;
   });
@@ -395,16 +397,14 @@ describe("optional LLM work plan", () => {
       join(out, "ts-strong", "work-plan", "AGENT_PROMPT.md"),
       "utf8",
     );
-    expect(prompt).toContain("# 30/60/90-Day Work Plan");
+    expect(prompt).toContain("# Engineering Work Plan");
     expect(prompt).toContain("## Findings");
     expect(prompt).toContain("## Selected Repository Files");
     expect(prompt).toContain(
       "Do not create or modify files in the scanned repository",
     );
     expect(prompt).not.toMatch(/Findings: \[\{/);
-    expect(prompt).toContain(
-      "A task estimated at 2 engineer-days belongs in days 1–30 unless a real dependency requires later timing",
-    );
+    expect(prompt).toContain("acceptanceCriteria");
     expect(prompt).toContain("kind=verify for unverified findings");
   });
 
@@ -813,6 +813,8 @@ describe("optional LLM work plan", () => {
       [
         "plan",
         target,
+        "--style",
+        "roadmap",
         "--via",
         "api",
         "--provider",
@@ -857,5 +859,191 @@ describe("optional LLM work plan", () => {
     expect(generationRecord).toContain(
       "other: Provider used compatibility mode.",
     );
+  });
+
+  it("generates an engineering API plan with steps, acceptance checks and documented commands by default", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "fixture-key");
+    const target = await makeRepo();
+    const out = join(temporary ?? "", "engineering-api");
+    const response = {
+      summary: "Investigate the setup finding.",
+      tasks: [
+        {
+          id: "TASK-1",
+          title: "Verify the setup",
+          text: "Check the observed setup gap.",
+          kind: "verify",
+          findingIds: ["AIR-M1"],
+          days: { low: 0.1, high: 0.25 },
+          sources: [{ path: "package.json", line: null }],
+          steps: ["Inspect the package configuration."],
+          acceptanceCriteria: [
+            "Record whether the configuration confirms the finding.",
+          ],
+          dependsOn: [],
+          validationCommands: [{ command: "npm test --invented", cwd: "." }],
+        },
+      ],
+    };
+    const { dependencies } = dependenciesFor(response);
+    const errors: string[] = [];
+    expect(
+      await runCli(
+        [
+          "plan",
+          target,
+          "--via",
+          "api",
+          "--provider",
+          "openai",
+          "--model",
+          "fixture-model",
+          "--yes",
+          "--out",
+          out,
+        ],
+        { stdout: () => {}, stderr: (text) => errors.push(text) },
+        process.cwd(),
+        dependencies,
+      ),
+    ).toBe(0);
+    expect(errors).toEqual([]);
+    const document = await readFile(
+      join(out, "ts-strong/work-plan/work-plan.md"),
+      "utf8",
+    );
+    expect(document).toContain("# Engineering work plan");
+    expect(document).toContain("Acceptance criteria");
+    expect(document).not.toContain("--invented");
+    expect(document).not.toContain("Days 1");
+    const record = await readFile(
+      join(out, "ts-strong/work-plan/WORK_PLAN_GENERATED.md"),
+      "utf8",
+    );
+    expect(record).toContain("Style: engineering");
+    expect(record).toContain("documented command");
+  });
+
+  it("plans from a saved per-repository scan without rescanning and retains exact IDs", async () => {
+    const target = await makeRepo();
+    const out = join(temporary ?? "", "saved-review");
+    const io = { stdout: vi.fn(), stderr: vi.fn() };
+    expect(await runCli(["scan", target, "--out", out], io)).toBe(0);
+    const directory = join(out, "ts-strong/scan-output");
+    const reportPath = join(directory, "findings.json");
+    const report = JSON.parse(await readFile(reportPath, "utf8"));
+    report.findings[0].id = "AIR-M99";
+    await writeFile(reportPath, JSON.stringify(report));
+    const scanner = vi
+      .spyOn(harnessScoreAdapter, "run")
+      .mockRejectedValue(new Error("Must not rescan"));
+    const createProvider = vi.fn();
+    expect(
+      await runCli(
+        ["plan", target, "--from", directory, "--via", "agent", "--out", out],
+        io,
+        process.cwd(),
+        { createProvider },
+      ),
+    ).toBe(0);
+    expect(scanner).not.toHaveBeenCalled();
+    expect(createProvider).not.toHaveBeenCalled();
+    const prompt = await readFile(
+      join(out, "ts-strong/work-plan/AGENT_PROMPT.md"),
+      "utf8",
+    );
+    expect(prompt).toContain("AIR-M99");
+    expect(prompt).toContain("Saved scan");
+    expect(prompt).toContain("SHA-256");
+    expect(prompt).not.toContain(target);
+  });
+
+  it("rejects stale, foreign, dirty, future-version and malformed saved scans before provider creation or output", async () => {
+    const target = await makeRepo();
+    const scanOut = join(temporary ?? "", "input-scans");
+    const io = { stdout: vi.fn(), stderr: vi.fn() };
+    await runCli(["scan", target, "--out", scanOut], io);
+    const reportPath = join(scanOut, "ts-strong/scan-output/findings.json");
+    const report = JSON.parse(await readFile(reportPath, "utf8"));
+    const createProvider = vi.fn();
+    const scanner = vi.spyOn(harnessScoreAdapter, "run");
+    const out = join(temporary ?? "", "invalid-plan");
+    for (const invalid of [
+      { ...report, repo: { ...report.repo, commit: "wrong-commit" } },
+      { ...report, repo: { ...report.repo, name: "another-repo" } },
+      { ...report, repo: { ...report.repo, dirty: true } },
+      { ...report, schemaVersion: "9.0" },
+      { invalid: true },
+    ]) {
+      await writeFile(reportPath, JSON.stringify(invalid));
+      expect(
+        await runCli(
+          [
+            "plan",
+            target,
+            "--from",
+            reportPath,
+            "--via",
+            "api",
+            "--provider",
+            "openai",
+            "--model",
+            "fixture-model",
+            "--dry-run",
+            "--out",
+            out,
+          ],
+          io,
+          process.cwd(),
+          { createProvider },
+        ),
+      ).toBe(2);
+    }
+    expect(createProvider).not.toHaveBeenCalled();
+    expect(scanner).not.toHaveBeenCalled();
+    await expect(stat(out)).rejects.toThrow();
+    await writeFile(reportPath, JSON.stringify(report));
+    await writeFile(join(target, "README.md"), "Changed after scanning.");
+    expect(
+      await runCli(
+        ["plan", target, "--from", reportPath, "--via", "agent", "--out", out],
+        io,
+      ),
+    ).toBe(2);
+    expect(io.stderr.mock.calls.flat().join(" ")).toMatch(/clean/i);
+  });
+
+  it("previews saved-scan API and agent delivery without writes or provider calls", async () => {
+    const target = await makeRepo();
+    const scanOut = join(temporary ?? "", "preview-scan");
+    const io = { stdout: vi.fn(), stderr: vi.fn() };
+    await runCli(["scan", target, "--out", scanOut], io);
+    const createProvider = vi.fn();
+    const out = join(temporary ?? "", "preview-plan");
+    for (const via of ["agent", "api"]) {
+      expect(
+        await runCli(
+          [
+            "plan",
+            target,
+            "--from",
+            join(scanOut, "ts-strong/scan-output/findings.json"),
+            "--via",
+            via,
+            ...(via === "api"
+              ? ["--provider", "openai", "--model", "fixture-model"]
+              : []),
+            "--dry-run",
+            "--out",
+            out,
+          ],
+          io,
+          process.cwd(),
+          { createProvider },
+        ),
+      ).toBe(0);
+    }
+    expect(createProvider).not.toHaveBeenCalled();
+    await expect(stat(out)).rejects.toThrow();
   });
 });

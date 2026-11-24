@@ -14,7 +14,7 @@ readyrepo <command> --help
 | ---------------------------------------- | ---------------------------------------------------- |
 | Assess readiness and collect evidence    | `scan <paths...>` or `scan --targets <file>`         |
 | Inspect a saved finding                  | `explain <finding-id> --out <scan-output-directory>` |
-| Prepare a 30/60/90-day plan              | `plan <target> --via api` or `--via agent`           |
+| Prepare an engineering task plan         | `plan <target> --via api` or `--via agent`           |
 | Draft agent instructions without AI      | `agents <target> --no-llm`                           |
 | Draft agent instructions with AI         | `agents <target> --via api` or `--via agent`         |
 | Prepare onboarding and architecture docs | `docs <target> --via api` or `--via agent`           |
@@ -156,7 +156,7 @@ In a terminal, missing delivery mode, provider, and model can be requested inter
 
 API generation asks before sending unless `--yes` is present; non-interactive generation without it exits 2. Declining confirmation exits 0 without sending. Agent mode needs no provider credentials. Agent mode rejects `--provider`, `--model`, `--yes`, `--write`, `--force`, and `--decisions` rather than ignoring them.
 
-These commands rescan the target rather than consuming saved findings. Deterministic `agents --no-llm` derives facts directly without a readiness scan.
+These commands rescan the target by default. `plan --from` can reuse a matching clean saved scan. Deterministic `agents --no-llm` derives facts directly without a readiness scan.
 
 ## `agents <target>`
 
@@ -211,13 +211,28 @@ Agent mode writes only `<root>/<repo>/docs/onboarding/AGENT_PROMPT.md`. It does 
 
 ## `plan <target>`
 
-Generate an optional repository-specific 30/60/90-day work plan. This command takes one target; after a multi-repository scan, invoke it separately for each repository that needs a plan. It does not produce a combined multi-repository plan. The deterministic work order in a scan summary remains available without AI.
+Generate a repository-specific engineering work plan, or choose an explicit consulting roadmap. This command takes one target; after a multi-repository scan, invoke it separately for each repository that needs a plan. It does not produce a combined multi-repository plan. The deterministic work order in a scan summary remains available without AI.
 
 ```sh
 readyrepo plan ./service --via agent --out /tmp/reports
 readyrepo plan ./service --via api --provider openai --model YOUR_MODEL_ID \
   --dry-run --out /tmp/reports
+readyrepo plan ./service --from /tmp/reports/service/scan-output \
+  --via agent --out /tmp/reports
+readyrepo plan ./service --style roadmap --via agent --out /tmp/reports
 ```
+
+| Option                | Meaning                                                                                                                      |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `--style engineering` | Default. Ordered tasks with steps, acceptance criteria, effort, dependencies, citations, and documented validation commands. |
+| `--style roadmap`     | Existing 30/60/90-day consulting roadmap. Later windows require a scheduling reason and may remain empty.                    |
+| `--from <report>`     | Read a per-repository `findings.json` or its `scan-output` directory without invoking the scanner.                           |
+
+Engineering output starts with up to three tasks, followed by the full backlog (at most 20 tasks). Tasks are ordered by prerequisites, then linked severity and estimated effort. Every task has a stable ID within that plan (`TASK-1`, etc.); IDs are not guaranteed across generations. Unknown finding IDs, duplicate task IDs, unknown prerequisites, and cycles fail generation. Tasks with no valid supplied-file citations are dropped; tasks depending on dropped tasks are also dropped. Unscheduled findings remain visible in triage.
+
+Validation commands are retained only when command text and working directory exactly match the supplied documented command inventory. Provenance is attached locally. Unsupported commands are omitted and recorded; no command is executed. Implementation steps and acceptance criteria are model-generated recommendations and still need review.
+
+Saved input supports findings schema 1.0 and 1.1; combined `index.json` and `cross-repo.json` are not accepted. The saved repository name and commit must match the target, and both recorded and current checkouts must be clean. Reports do not fingerprint dirty contents, so matching a commit alone is insufficient. Commit or stash changes, scan to an external output folder, and then use `--from`; alternatively omit `--from` to plan from a fresh scan. Saved severity overrides and finding IDs are retained rather than recalculated. Current input restrictions still apply: assessments whose evidence cannot be supplied are treated as unverified for planning. Input provenance records the scan timestamp, commit, and a SHA-256 digest of the saved file without embedding its absolute location.
 
 Selection prioritizes cited files, project manifests, and CI configuration. API prompts are capped at 48,000 characters. Both modes list included files, current findings, and approximate input tokens; dry-run produces no files. Agent dry-run also shows the destination.
 

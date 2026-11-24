@@ -40,6 +40,11 @@ import {
   generateOnboardingContent,
 } from "./llm/docs.js";
 import {
+  buildEngineeringPlanPrompt,
+  generateEngineeringPlan,
+  verifyEngineeringPlan,
+} from "./llm/engineeringPlan.js";
+import {
   buildWorkPlanPrompt,
   findingsForAvailablePlanContext,
   generateWorkPlan,
@@ -49,6 +54,7 @@ import {
   validateWorkPlanAssessments,
   verifiedWorkPlanSchema,
 } from "./llm/plan.js";
+import { loadSavedPlanInput } from "./llm/planInput.js";
 import {
   createLlmProvider,
   type LlmProvider,
@@ -74,6 +80,10 @@ import { renderAgentPrompt } from "./render/agentPrompt.js";
 import { renderCombinedSummary } from "./render/combinedSummary.js";
 import { renderCompletion } from "./render/completion.js";
 import { renderConsole } from "./render/console.js";
+import {
+  renderEngineeringPlan,
+  renderEngineeringPlanAgentPrompt,
+} from "./render/engineeringPlan.js";
 import { renderNotes } from "./render/notes.js";
 import {
   renderAgentAdditions,
@@ -141,7 +151,10 @@ interface DocsOptions extends DeliveryOptions {
   force?: boolean;
 }
 
-interface PlanOptions extends DeliveryOptions {}
+interface PlanOptions extends DeliveryOptions {
+  style?: "engineering" | "roadmap";
+  from?: string;
+}
 
 interface ScannedTarget {
   target: TargetSpec;
@@ -603,10 +616,21 @@ async function runPlan(
   const target = resolve(cwd, targetPath);
   if (!(await stat(target)).isDirectory())
     throw new Error("The target must be a directory.");
-  const scanned = await scanTarget(
-    { name: target.split(/[\\/]/).at(-1) ?? "repository", path: target },
-    config,
-  );
+  const style = options.style ?? "engineering";
+  const targetSpec = {
+    name: target.split(/[\\/]/).at(-1) ?? "repository",
+    path: target,
+  };
+  const context = createRepoContext(target);
+  const saved = options.from
+    ? await loadSavedPlanInput(resolve(cwd, options.from), context)
+    : undefined;
+  const scanned = saved
+    ? { target: targetSpec, context, document: saved.document }
+    : await scanTarget(targetSpec, config);
+  const provenance =
+    saved?.provenance ??
+    `Fresh scan: ${scanned.document.generatedAt}; commit ${scanned.document.repo.commit}; checkout ${scanned.document.repo.dirty ? "dirty" : "clean"}.`;
   const paths = await scanned.context.listFiles();
   const planPaths = new Set(
     selectWorkPlanPaths(paths, scanned.document.findings),
@@ -627,14 +651,20 @@ async function runPlan(
       scanned.document.findings,
       files,
     );
-    return resolved.via === "agent"
-      ? renderWorkPlanAgentPrompt(
-          scanned.document.repo.name,
-          files,
-          findings,
-          commandsFor(files),
-        )
-      : buildWorkPlanPrompt(files, findings, commandsFor(files));
+    const prompt =
+      resolved.via === "agent"
+        ? (style === "engineering"
+            ? renderEngineeringPlanAgentPrompt
+            : renderWorkPlanAgentPrompt)(
+            scanned.document.repo.name,
+            files,
+            findings,
+            commandsFor(files),
+          )
+        : (style === "engineering"
+            ? buildEngineeringPlanPrompt
+            : buildWorkPlanPrompt)(files, findings, commandsFor(files));
+    return `${provenance}\n\n${prompt}`;
   };
   const planFiles = selectWorkPlanFiles(
     eligibleFiles.files,
@@ -651,6 +681,7 @@ async function runPlan(
   );
   const planCommands = commandsFor(planFiles);
   const prompt = buildPrompt(planFiles);
+  io.stdout(`Plan style: ${style}\n${provenance}\n`);
   const tokenEstimate = Math.ceil(prompt.length / 4);
   io.stdout(
     `Files included in ${resolved.via === "agent" ? "agent prompt" : "provider input"} (${planFiles.length}):\n`,
@@ -705,6 +736,78 @@ async function runPlan(
   }
 
   try {
+    const metadata = {
+      repo: scanned.document.repo.name,
+      commit: scanned.document.repo.commit,
+      provider: providerName,
+      model,
+    };
+    if (style === "engineering") {
+      const result = await generateEngineeringPlan(
+        provider,
+        planFiles,
+        planFindings,
+        planCommands,
+      );
+      const validated = await verifyEngineeringPlan(
+        redactModelOutput(result.output),
+        scanned.context,
+        planFindings,
+        planCommands,
+        planFiles,
+      );
+      const plan = renderEngineeringPlan(
+        validated.plan,
+        metadata,
+        planFindings,
+      );
+      const record = [
+        "# Work plan generation record",
+        "",
+        "- Style: engineering",
+        `- Input: ${provenance}`,
+        `- Provider: ${providerName}`,
+        `- Model: ${model}`,
+        `- Commit: ${metadata.commit}`,
+        `- Input tokens: ${result.usage.inputTokens ?? tokenEstimate}`,
+        `- Output tokens: ${result.usage.outputTokens ?? 0}`,
+        `- Provider warnings: ${result.warnings.length}`,
+        ...(result.warnings.length
+          ? result.warnings.map(
+              ({ type, message }) => `  - ${type}: ${message}`,
+            )
+          : ["- No provider warnings"]),
+        `- Files sent: ${planFiles.map(({ path }) => `\`${path}\``).join(", ") || "none"}`,
+        `- Evidence claims dropped: ${validated.evidenceDropped.length}`,
+        ...validated.evidenceDropped.map(
+          ({ claim, reason }) => `  - ${claim}: ${reason}`,
+        ),
+        `- Unsupported plan tasks or commands dropped: ${validated.dropped.length}`,
+        ...validated.dropped.map(
+          ({ claim, reason }) => `  - ${claim}: ${reason}`,
+        ),
+      ].join("\n");
+      await mkdir(planOut, { recursive: true });
+      await writeFile(
+        resolve(planOut, "work-plan.md"),
+        `${plan}\n\n${provenance}\n`,
+      );
+      await writeFile(
+        resolve(planOut, "WORK_PLAN_GENERATED.md"),
+        `${record}\n`,
+      );
+      io.stdout(
+        renderCompletion(
+          "Work plan written:",
+          [
+            resolve(planOut, "work-plan.md"),
+            resolve(planOut, "WORK_PLAN_GENERATED.md"),
+          ],
+          `open ${resolve(planOut, "work-plan.md")} and review the tasks and generation record.`,
+        ),
+      );
+      return 0;
+    }
     const result = await generateWorkPlan(
       provider,
       planFiles,
@@ -757,6 +860,8 @@ async function runPlan(
       `${[
         "# Work plan generation record",
         "",
+        "- Style: roadmap",
+        `- Input: ${provenance}`,
         `- Provider: ${providerName}`,
         `- Model: ${model}`,
         `- Commit: ${scanned.document.repo.commit}`,
@@ -1593,8 +1698,17 @@ export async function runCli(
     });
   program
     .command("plan")
-    .description("Generate an optional AI-assisted 30/60/90 work plan")
+    .description("Generate an engineering task plan or a consulting roadmap")
     .argument("<target>", "repository path")
+    .addOption(
+      new Option("--style <style>", "plan structure")
+        .choices(["engineering", "roadmap"])
+        .default("engineering"),
+    )
+    .option(
+      "--from <report>",
+      "use a matching clean scan's findings.json or scan-output directory without rescanning",
+    )
     .addOption(
       new Option(
         "--via <mode>",
@@ -1614,7 +1728,7 @@ export async function runCli(
     .option("--out <directory>", "output directory")
     .addHelpText(
       "after",
-      "\nExamples:\n  readyrepo plan ./service --via api --provider openai --model <model-id> --dry-run\n  readyrepo plan ./service --via agent\n",
+      "\nExamples:\n  readyrepo plan ./service --via api --provider openai --model <model-id> --dry-run\n  readyrepo plan ./service --via agent\n  readyrepo plan ./service --from /tmp/reports/service/scan-output --via agent\n  readyrepo plan ./service --style roadmap --via agent\n",
     )
     .action(async (target: string, options: PlanOptions) => {
       try {
