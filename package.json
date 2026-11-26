@@ -3,6 +3,11 @@
   "version": "0.1.0",
   "description": "Scan Git repositories for AI coding readiness and generate evidence-backed work plans, agent instructions, and onboarding docs.",
   "license": "Apache-2.0",
+  "author": {
+    "name": "Cristian Calabro",
+    "email": "cristian@ccalabro.dev",
+    "url": "https://www.ccalabro.dev/"
+  },
   "packageManager": "pnpm@12.16.1",
   "type": "module",
   "bin": {

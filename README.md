@@ -145,4 +145,4 @@ Static checks do not prove commands execute successfully or that an agent will m
 
 Apache-2.0. See [LICENSE](LICENSE).
 
-Built by Cristian Calabro, Engineering & AI Advisor. [ccalabro.dev](https://ccalabro.dev).
+Built by [Cristian Calabro](https://www.ccalabro.dev/), a software engineer with 15+ years of experience.
