@@ -45,7 +45,8 @@ async function filesUnder(root: string, directory = root): Promise<string[]> {
 describe("Phase 1 output goldens", () => {
   afterEach(async () => {
     vi.useRealTimers();
-    if (temporary) await rm(temporary, { recursive: true, force: true });
+    if (temporary)
+      await rm(temporary, { recursive: true, force: true, maxRetries: 5 });
     temporary = undefined;
   });
 
@@ -115,7 +116,7 @@ describe("Phase 1 output goldens", () => {
       ),
     ).toBe(4);
     await compareOrUpdate("multi-repo", multiOutput);
-  });
+  }, 60_000);
 });
 
 async function compareOrUpdate(name: string, output: string): Promise<void> {

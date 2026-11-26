@@ -5,6 +5,8 @@ describe("npm package contents", () => {
   it("contains only the release allowlist and no fixtures or private files", () => {
     const output = execFileSync("npm", ["pack", "--dry-run", "--json"], {
       encoding: "utf8",
+      // npm is a .cmd shim on Windows and requires the command shell.
+      shell: process.platform === "win32",
     });
     const result = JSON.parse(output) as
       | { files: { path: string }[] }[]

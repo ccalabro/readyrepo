@@ -29,6 +29,8 @@ All notable changes to readyrepo are documented here. The format follows [Keep a
 
 ### Fixed
 
+- Keep Windows target-error paths relative or named, and wait for all Git metadata reads before reporting a failure so cleanup does not race active processes.
+- Run the package-content check through Windows' npm command shim and allow integration-fixture setup time without weakening the ten-second scan assertion.
 - Use `npm run` for discovered custom package scripts so generated validation recipes do not suggest unsupported commands such as `npm build` or `npm lint`.
 - Stop treating explicit package executors as missing package scripts, and keep showcase source files out of application reading context.
 - Resolve checked-in CLI source for declared package binaries and treat first-run guides as orientation rather than architecture specs.

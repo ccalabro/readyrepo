@@ -71,7 +71,8 @@ async function hashTree(root: string): Promise<string> {
 
 afterEach(async () => {
   vi.useRealTimers();
-  if (temporary) await rm(temporary, { recursive: true, force: true });
+  if (temporary)
+    await rm(temporary, { recursive: true, force: true, maxRetries: 5 });
   temporary = undefined;
 });
 
@@ -644,5 +645,5 @@ describe("Phase 1 CLI", () => {
       ),
     ).toBe(0);
     expect(performance.now() - start).toBeLessThan(10_000);
-  });
+  }, 60_000);
 });

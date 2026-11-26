@@ -1,6 +1,6 @@
 import { realpathSync } from "node:fs";
 import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { relative, resolve } from "node:path";
+import { isAbsolute, relative, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { Command, CommanderError, Option } from "commander";
@@ -216,7 +216,8 @@ function formats(value: string | undefined): Set<string> {
 function errorPath(target: TargetSpec, cwd: string): string {
   const relativePath = relative(cwd, target.path).replaceAll("\\", "/");
   if (!relativePath || relativePath === ".") return target.name;
-  if (relativePath.startsWith("../")) return target.name;
+  if (isAbsolute(relativePath) || relativePath.startsWith("../"))
+    return target.name;
   return relativePath;
 }
 
