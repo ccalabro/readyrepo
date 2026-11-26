@@ -26,11 +26,11 @@ Explain shows the observation, assessment, evidence, and suggested action for a 
 
 ## plan {hold=0.6}
 
-Plan turns findings into proposed tasks with evidence, effort estimates, and verification steps. [#prompt] Coding agent delivery writes a prompt for your existing agent. [#one] Generate a separate plan for each repository.
+Plan turns findings into engineering tasks with concrete steps, acceptance criteria, effort estimates, and prerequisites. [#prompt] Coding agent delivery writes a prompt for your existing agent. [#one] Generate a separate plan for each repository.
 
 ## plan_api {hold=0.6}
 
-For direct API generation, configure a provider key, choose a model, and authorize sending. [#generated] You get the finished plan and a generation record. [#review] Review before scheduling.
+For direct API generation, configure a provider key, choose a model, and authorize sending. [#generated] You get the finished plan and a generation record. [#review] Review before implementing.
 
 ## agents {hold=0.6}
 

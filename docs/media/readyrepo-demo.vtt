@@ -74,68 +74,65 @@ and suggested action for a saved finding.
 Understand the context before
 deciding what needs to change.
 
-00:01:14.783 --> 00:01:18.113
-Plan turns findings into
-proposed tasks with evidence,
+00:01:14.783 --> 00:01:20.313
+Plan turns findings into engineering tasks
+with concrete steps, acceptance criteria,
 
-00:01:18.603 --> 00:01:19.393
-effort estimates,
+00:01:20.983 --> 00:01:23.093
+effort estimates, and prerequisites.
 
-00:01:19.803 --> 00:01:21.193
-and verification steps.
-
-00:01:21.538 --> 00:01:25.448
+00:01:23.538 --> 00:01:27.448
 Coding agent delivery writes a
 prompt for your existing agent.
 
-00:01:25.698 --> 00:01:28.568
+00:01:27.698 --> 00:01:30.568
 Generate a separate plan
 for each repository.
 
-00:01:29.817 --> 00:01:31.567
+00:01:31.817 --> 00:01:33.567
 For direct API generation,
 
-00:01:32.157 --> 00:01:35.927
+00:01:34.157 --> 00:01:37.927
 configure a provider key,
 choose a model, and authorize sending.
 
-00:01:36.247 --> 00:01:38.997
+00:01:38.247 --> 00:01:40.997
 You get the finished plan
 and a generation record.
 
-00:01:39.307 --> 00:01:40.797
-Review before scheduling.
+00:01:41.307 --> 00:01:42.857
+Review before implementing.
 
-00:01:41.817 --> 00:01:46.417
+00:01:43.950 --> 00:01:48.550
 Agents drafts documented commands and
 boundaries into repository instruction
 
-00:01:46.417 --> 00:01:47.427
+00:01:48.550 --> 00:01:49.560
 files.
 
-00:01:47.752 --> 00:01:50.742
+00:01:49.885 --> 00:01:52.875
 Local generation needs no provider key.
 
-00:01:51.717 --> 00:01:55.487
+00:01:53.850 --> 00:01:57.620
 Docs prepares onboarding and
 architecture drafts with reading paths,
 
-00:01:55.797 --> 00:01:56.767
+00:01:57.930 --> 00:01:58.900
 source references,
 
-00:01:57.197 --> 00:01:58.267
+00:01:59.330 --> 00:02:00.400
 and a local map.
 
-00:01:58.592 --> 00:02:01.302
+00:02:00.725 --> 00:02:03.435
 Choose coding agent or API delivery.
 
-00:02:02.350 --> 00:02:04.560
+00:02:04.483 --> 00:02:06.693
 Try readyrepo on one repository.
 
-00:02:05.275 --> 00:02:08.015
+00:02:07.408 --> 00:02:10.148
 Turn your next review into a
 plan your team can discuss,
 
-00:02:08.015 --> 00:02:11.085
+00:02:10.148 --> 00:02:13.218
 and guidance your coding agents can use.
 

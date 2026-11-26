@@ -1,0 +1,56 @@
+name: Tester feedback
+description: Share what was useful, incorrect, or confusing when trying readyrepo.
+title: "[Feedback]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for trying readyrepo. A finding/check ID and a small public reproduction are enough.
+        Do not include API keys, private source, full private reports, or unredacted agent transcripts.
+        Replace private repository paths in commands before submitting.
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: readyrepo version, Node.js version, OS, and repository language or stack.
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: What did you try?
+      description: Command with private paths and credentials removed. Mention agent or API mode if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: first-run
+    attributes:
+      label: First-run experience
+      description: Could you install it, find the summary, and understand the next step?
+  - type: textarea
+    id: useful
+    attributes:
+      label: One useful result
+      description: Finding/check ID and what you would change, or say that nothing was useful.
+  - type: textarea
+    id: confusing
+    attributes:
+      label: One wrong or confusing result
+      description: Expected behavior, actual behavior, and a small redacted example if possible.
+  - type: textarea
+    id: plan
+    attributes:
+      label: Plan feedback, if tried
+      description: Could you implement a task from its steps and acceptance criteria? Was it clear whether you received a prompt or a finished plan?
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What happened afterward?
+      description: Did you act on anything? What would make you run it again?
+  - type: checkboxes
+    id: follow-up
+    attributes:
+      label: Optional follow-up
+      options:
+        - label: I am happy for the maintainer to follow up in this issue.
+          required: false

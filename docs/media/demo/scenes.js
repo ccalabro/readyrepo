@@ -222,7 +222,18 @@ export default {
   },
   plan(s) {
     base(s, "07", "plan: turn findings into proposed work.");
-    tag(s, "Tasks · source evidence · effort · verification", "tasks");
+    tag(s, "Tasks with source evidence", "tasks", {
+      out: "concrete",
+      exit: "none",
+    });
+    tag(s, "Concrete implementation steps", "concrete", {
+      out: "acceptance",
+      exit: "none",
+    });
+    tag(s, "Acceptance criteria + prerequisites", "acceptance", {
+      out: "#prompt",
+      exit: "none",
+    });
     note(s, "AGENT_PROMPT.md → your coding agent", "#prompt", {
       out: "#one",
       exit: "none",
@@ -265,7 +276,7 @@ export default {
     );
     note(
       s,
-      "Evidence, effort, verification, and justified 30/60/90-day windows.",
+      "Concrete steps, completion checks, prerequisites, and effort estimates.",
       "#review",
     );
   },

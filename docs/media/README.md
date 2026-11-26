@@ -3,7 +3,7 @@
 - `readyrepo-overview.html`: editable diagram source; loads the public Geist stylesheet from Google Fonts.
 - `readyrepo-overview.svg`: portable README diagram exported from that HTML.
 - `readyrepo-social.png`: 2400 × 1264 social image exported from the same source.
-- `readyrepo-demo.mp4`: 134-second, narrated 1920 × 1080 command walkthrough, with captions.
+- `readyrepo-demo.mp4`: 136-second, narrated 1920 × 1080 command walkthrough, with captions.
 - `readyrepo-demo.srt` / `readyrepo-demo.vtt`: separate subtitle files.
 - `readyrepo-demo-cover.jpg`: video cover image.
 - `demo/`: narration, scenes, look, and settings used to render the video.
@@ -13,7 +13,7 @@ The video opens by defining readyrepo and showing the outcomes for engineering t
 
 The walkthrough includes targets files, one-plan-per-target behavior, and coding-agent versus API generation. Commands use the installed `readyrepo` executable. The diagram provides a compact scan → explain → plan overview.
 
-This is an illustrated release walkthrough with example repository names and shortened output, not a screen recording or a live API run. npm publication is still pending; installed-command checks use a locally packed tarball. The recorded plan segment shows the 30/60/90-day roadmap; use `--style roadmap` to reproduce that format. The current default is an engineering task backlog, and `--from` can reuse a matching clean per-repository saved scan. Planning still takes one target rather than the combined multi-repository report. See the first-run guide for current usage. No private client input or agent-performance result is shown.
+This is an illustrated release walkthrough with example repository names and shortened output, not a screen recording or a live API run. npm publication is still pending; installed-command checks use a locally packed tarball. The plan segment shows the engineering default: implementation steps, acceptance criteria, prerequisites and effort estimates. `--style roadmap` remains available for calendar windows, and `--from` can reuse a matching clean per-repository saved scan. Planning still takes one target rather than the combined multi-repository report. See the first-run guide for current usage. No private client input or agent-performance result is shown.
 
 ## Rebuild the video
 

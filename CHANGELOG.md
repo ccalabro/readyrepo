@@ -6,6 +6,7 @@ All notable changes to readyrepo are documented here. The format follows [Keep a
 
 ### Added
 
+- Add a tester-feedback issue form with optional plan feedback and privacy guidance.
 - Add engineering work plans with ordered tasks, implementation steps, acceptance criteria, prerequisites, and validation commands checked against documented command provenance.
 - Add `plan --from` for a matching clean saved scan, retaining finding IDs and recording input provenance without rescanning.
 - Add optional finding assessments with legacy 1.0 compatibility; explicit false-positive and not-applicable verdicts are excluded from gates and actionable counts.
