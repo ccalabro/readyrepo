@@ -47,10 +47,16 @@ async function initGit(target: string): Promise<void> {
     ["init", "-q"],
     ["config", "user.email", "fixture@example.invalid"],
     ["config", "user.name", "Fixture"],
+    // Windows runners default to autocrlf and warn once per added file.
+    ["config", "core.autocrlf", "false"],
+    ["config", "core.fsmonitor", "false"],
     ["add", "."],
     ["commit", "-qm", "fixture"],
   ]) {
-    execFileSync("git", args, { cwd: target });
+    execFileSync("git", args, {
+      cwd: target,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
   }
 }
 
@@ -645,5 +651,7 @@ describe("Phase 1 CLI", () => {
       ),
     ).toBe(0);
     expect(performance.now() - start).toBeLessThan(10_000);
-  }, 60_000);
+    // The limit above covers the scan only. Committing 5,000 files on a
+    // Windows runner takes about a minute and has exceeded 60 seconds.
+  }, 180_000);
 });

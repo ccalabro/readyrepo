@@ -1,0 +1,63 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+  id-token: write
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install pnpm from packageManager
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          # Staged publishing requires Node 22.14 or newer. Stay on Node 22.
+          node-version: ">=22.14.0 <23"
+          # Do not set registry-url. It writes an _authToken line that skips
+          # npm's OIDC trusted-publisher exchange when no token is present.
+          # The default registry is https://registry.npmjs.org.
+
+      - name: Require the tag to match package.json
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          version="$(node -p "require('./package.json').version")"
+          expected="v${version}"
+          if [[ "${tag}" != "${expected}" ]]; then
+            printf 'Pushed tag %s does not equal %s from package.json.\n' "${tag}" "${expected}"
+            exit 1
+          fi
+
+      - name: Install npm CLI for staged publishing
+        run: |
+          set -euo pipefail
+          node -e 'const [major, minor] = process.versions.node.split(".").map(Number); if (major < 22 || (major === 22 && minor < 14)) { console.error("Node " + process.version + " is older than 22.14"); process.exit(1); }'
+          npm install -g npm@latest
+          node -e 'const [major, minor] = process.argv[1].split(".").map(Number); if (major < 11 || (major === 11 && minor < 15)) { console.error("npm " + process.argv[1] + " is older than 11.15.0"); process.exit(1); }' "$(npm --version)"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Test
+        run: pnpm test
+
+      - name: Stage the npm release
+        run: npm stage publish --access public --provenance
