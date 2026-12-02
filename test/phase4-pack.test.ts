@@ -22,5 +22,6 @@ describe("npm package contents", () => {
     expect(paths.length).toBeGreaterThan(0);
     expect(paths.filter((path) => !allowed.test(path))).toEqual([]);
     expect(paths.filter((path) => forbidden.test(path))).toEqual([]);
-  }, 30_000);
+    // npm pack on windows-latest has taken about 25 seconds.
+  }, 60_000);
 });
