@@ -47,10 +47,15 @@ async function initGit(target: string): Promise<void> {
     ["init", "-q"],
     ["config", "user.email", "fixture@example.invalid"],
     ["config", "user.name", "Fixture"],
+    // Windows runners default to autocrlf and warn once per added file.
+    ["config", "core.autocrlf", "false"],
     ["add", "."],
     ["commit", "-qm", "fixture"],
   ]) {
-    execFileSync("git", args, { cwd: target });
+    execFileSync("git", args, {
+      cwd: target,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
   }
 }
 
