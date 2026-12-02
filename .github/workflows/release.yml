@@ -1,0 +1,58 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+  id-token: write
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install pnpm from packageManager
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          # Do not set registry-url. It writes an _authToken line that skips
+          # npm's OIDC trusted-publisher exchange when no token is present.
+          # The default registry is https://registry.npmjs.org.
+
+      - name: Require the tag to match package.json
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          version="$(node -p "require('./package.json').version")"
+          expected="v${version}"
+          if [[ "${tag}" != "${expected}" ]]; then
+            printf 'Pushed tag %s does not equal %s from package.json.\n' "${tag}" "${expected}"
+            exit 1
+          fi
+
+      - name: Install npm CLI for trusted publishing
+        run: npm install -g npm@latest
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Test
+        run: pnpm test
+
+      - name: Publish to npm
+        run: npm publish --access public --provenance
