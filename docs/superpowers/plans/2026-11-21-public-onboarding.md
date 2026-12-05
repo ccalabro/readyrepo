@@ -73,7 +73,7 @@ Only the pre-existing changes are committed by the initial user-requested checkp
 
 ## 2026-11-22 user-directed revision
 
-The user requested a command-first walkthrough and npm-first usage. This supersedes the original checkout-first onboarding constraint: published-package usage leads the README and first-run guide, with an explicit npm-release-pending note until publication. Source build steps live in CONTRIBUTING.md. No package publication is authorized or performed.
+The user requested a command-first walkthrough and npm-first usage. This supersedes the original checkout-first onboarding constraint: published-package usage leads the README and first-run guide. Source build steps live in CONTRIBUTING.md. No package publication was authorized or performed during that work.
 
 - Video order: scan, multi-repository scan/targets, explain, plan with a coding agent, plan through the API, agents, docs, npm/npx installation.
 - Emphasize scan and plan; distinguish combined scan reports from one-plan-per-target generation.

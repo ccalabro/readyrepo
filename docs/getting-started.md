@@ -22,7 +22,7 @@ npx readyrepo scan ./api --out /tmp/readyrepo-review
 
 Throughout this guide, `readyrepo` means the installed executable. Replace it with `npx readyrepo` if you prefer npx. No clone, build step, or pnpm is needed to use a published package.
 
-> **npm release pending:** these installation commands apply once readyrepo is published. To run the current source before release, use [developer setup](../CONTRIBUTING.md#develop-locally).
+Want to run from source or contribute? See [developer setup](../CONTRIBUTING.md#develop-locally).
 
 ## 2. Scan one repository or several
 
