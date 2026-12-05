@@ -17,7 +17,8 @@
 ## Boundaries
 
 - Never execute code from a scanned repository or write into it.
-- Git access is limited to `rev-parse`, `ls-files`, `log`, and `status --porcelain`.
+- readyrepo's own git calls on scanned repositories are limited to `rev-parse`, `ls-files`, `log`, and `status --porcelain`.
+- Agents working on this repository may stage and commit their changes on the current branch. Never push, force-push, rewrite published history, merge, or create tags.
 - Keep provider calls within the AI layer; tests use recorded outputs and never call real providers.
 - Never print or store matched secret values. Keep private review material out of this repo.
 - Do not publish packages, create release tags, or make this repository public.
