@@ -13,7 +13,7 @@ The video opens by defining readyrepo and showing the outcomes for engineering t
 
 The walkthrough includes targets files, one-plan-per-target behavior, and coding-agent versus API generation. Commands use the installed `readyrepo` executable. The diagram provides a compact scan → explain → plan overview.
 
-This is an illustrated release walkthrough with example repository names and shortened output, not a screen recording or a live API run. npm publication is still pending; installed-command checks use a locally packed tarball. The plan segment shows the engineering default: implementation steps, acceptance criteria, prerequisites and effort estimates. `--style roadmap` remains available for calendar windows, and `--from` can reuse a matching clean per-repository saved scan. Planning still takes one target rather than the combined multi-repository report. See the first-run guide for current usage. No private client input or agent-performance result is shown.
+This is an illustrated release walkthrough with example repository names and shortened output, not a screen recording or a live API run. The plan segment shows the engineering default: implementation steps, acceptance criteria, prerequisites and effort estimates. `--style roadmap` remains available for calendar windows, and `--from` can reuse a matching clean per-repository saved scan. Planning still takes one target rather than the combined multi-repository report. See the first-run guide for current usage. No private client input or agent-performance result is shown.
 
 ## Rebuild the video
 

@@ -594,7 +594,7 @@ Acceptance:
 
 ### Later ideas (not scheduled)
 
-- **GitHub Action** (job summary, sticky PR comment, `--fail-on`), once the npm package is published by Cristian.
+- **GitHub Action** (job summary, sticky PR comment, `--fail-on`).
 - **Second adapter** (agentrc) behind the same contract, with a disagreement view.
 - **P3 agent-task benchmark:** run the user's own agent CLI on fixed tasks in disposable worktrees in a container, with and without generated files; publish results whatever they show. Executes code, so it sits outside the read-only guarantee.
 - **P4 baseline dataset:** scan ~100 public repos at pinned commits, publish the distribution of findings.

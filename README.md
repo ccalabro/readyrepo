@@ -26,7 +26,7 @@ Or run a command without a global installation:
 npx readyrepo scan ./my-service --out /tmp/readyrepo-review
 ```
 
-> **npm release pending:** these installation commands apply once the package is published. To try the current checkout before release, see [source setup](CONTRIBUTING.md#develop-locally).
+Want to run from source or contribute? See [source setup](CONTRIBUTING.md#develop-locally).
 
 The examples below use the globally installed `readyrepo` command. With npx, replace `readyrepo` with `npx readyrepo`. Replace the example repository paths with your own.
 
