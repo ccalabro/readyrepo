@@ -10,7 +10,13 @@ All notable changes to readyrepo are documented here. The format follows [Keep a
 - Treat a focused test command documented in `CONTRIBUTING.md` or `CLAUDE.md` as a discoverable single-test recipe.
 - Remove the remaining pre-publication note from the self-scan showcase. The package is published on npm.
 
-## [0.1.0] - Unreleased
+## [0.1.1] - 2026-12-02
+
+### Added
+
+- Add CODEOWNERS and an npm trusted-publishing release workflow.
+
+## [0.1.0]
 
 ### Added
 
