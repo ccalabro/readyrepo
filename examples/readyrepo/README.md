@@ -1,6 +1,6 @@
 # readyrepo scanning readyrepo
 
-This is an actual local self-scan of the readyrepo source checkout, captured on 2026-11-21 during the public-onboarding changes. It is a snapshot, not a release certification. The commit recorded by Git predates the uncommitted onboarding changes; the report records that the working tree was dirty.
+This is a local self-scan of the readyrepo source checkout at readyrepo 0.1.2, captured on 2026-12-11. It is a snapshot, not a release certification. The recorded commit is `f2f05c02924f9c377c1c57973392665446b3eb8c`, and the report records a clean working tree.
 
 [Open the summary](scan-output/summary.md) · [Inspect findings](scan-output/findings.json) · [Review evidence](scan-output/verification.md) · [Raw harness-score output](scan-output/raw/harness-score.json)
 
