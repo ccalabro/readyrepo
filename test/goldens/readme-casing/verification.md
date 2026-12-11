@@ -1,7 +1,7 @@
 Repository: readme-casing
 Commit: 116fff8d437a6a7e715752087aba570d49a8ec4f
 Shallow: no
-Versions: readyrepo 0.1.1; harness-score 1.8.3
+Versions: readyrepo 0.1.2; harness-score 1.8.3
 Run commands from the repo root.
 
 | # | Claim | Where | Status | Command / file | Result |
