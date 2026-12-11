@@ -1,7 +1,7 @@
 Repository: py-strong
 Commit: 19e3a65a53f971861b7e92ab686b4293fbdefa85
 Shallow: no
-Versions: readyrepo 0.1.0; harness-score 1.8.3
+Versions: readyrepo 0.1.1; harness-score 1.8.3
 Run commands from the repo root.
 
 | # | Claim | Where | Status | Command / file | Result |

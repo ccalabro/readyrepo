@@ -79,6 +79,6 @@ No findings have an estimate of half a day or less.
 - Harness checks not applicable: HYG-08
 
 Commit: `6f5f4558ee9ec14e60a465f6f374c09d86012f9f`
-readyrepo 0.1.0; harness-score 1.8.3; mappingVersion 3.
+readyrepo 0.1.1; harness-score 1.8.3; mappingVersion 3.
 
 Scanner results are leads; re-run the commands in findings.json to check them.

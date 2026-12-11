@@ -103,8 +103,8 @@ import {
   resolvePathTargets,
   type TargetSpec,
 } from "./targets.js";
+import { version } from "./version.js";
 
-const version = "0.1.0";
 const knownFormats = new Set(["json", "md", "notes", "verification"]);
 
 export interface CliIO {

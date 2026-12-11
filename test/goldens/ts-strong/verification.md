@@ -1,7 +1,7 @@
 Repository: ts-strong
 Commit: 6f5f4558ee9ec14e60a465f6f374c09d86012f9f
 Shallow: no
-Versions: readyrepo 0.1.0; harness-score 1.8.3
+Versions: readyrepo 0.1.1; harness-score 1.8.3
 Run commands from the repo root.
 
 | # | Claim | Where | Status | Command / file | Result |

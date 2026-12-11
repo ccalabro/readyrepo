@@ -1,7 +1,7 @@
 Repository: agent-file-drift
 Commit: 17a0e644b7889b3bc4de1e402bd09285fe6f962f
 Shallow: no
-Versions: readyrepo 0.1.0; harness-score 1.8.3
+Versions: readyrepo 0.1.1; harness-score 1.8.3
 Run commands from the repo root.
 
 | # | Claim | Where | Status | Command / file | Result |

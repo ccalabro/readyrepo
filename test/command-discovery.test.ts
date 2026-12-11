@@ -143,4 +143,77 @@ describe("documented command discovery", () => {
       await isDocumentedCommand(repo, "npm test -- test/widget.test.ts"),
     ).toBe(true);
   });
+
+  it("accepts a focused test command documented in CONTRIBUTING.md or CLAUDE.md", async () => {
+    const contributing = context({
+      "package.json": JSON.stringify({ scripts: { test: "vitest run" } }),
+      "test/docs-context.test.ts": "it('works', () => {});\n",
+      "CONTRIBUTING.md":
+        "Run one test file with `corepack pnpm exec vitest run test/docs-context.test.ts`. Tests use synthetic repositories.\n",
+    });
+    expect(await discoverCommands(contributing)).toContainEqual(
+      expect.objectContaining({
+        command: "corepack pnpm exec vitest run test/docs-context.test.ts",
+        purpose: "single-test",
+        provenance: "documented",
+        cwd: ".",
+        source: { kind: "file", path: "CONTRIBUTING.md", line: 1 },
+      }),
+    );
+    expect(
+      (await runSupplementaryChecks(contributing)).map(
+        (finding) => finding.source.check,
+      ),
+    ).not.toContain("READY-03");
+
+    const claude = context({
+      "tests/test_widget.py": "def test_widget(): pass\n",
+      "CLAUDE.md": "Run one test with `uv run pytest tests/test_widget.py`.\n",
+    });
+    expect(await discoverCommands(claude)).toContainEqual(
+      expect.objectContaining({
+        command: "uv run pytest tests/test_widget.py",
+        purpose: "single-test",
+        provenance: "documented",
+        source: { kind: "file", path: "CLAUDE.md", line: 1 },
+      }),
+    );
+    expect(
+      (await runSupplementaryChecks(claude)).map(
+        (finding) => finding.source.check,
+      ),
+    ).not.toContain("READY-03");
+  });
+
+  it("does not treat a suite command, a script body, or a plan note as a single-test recipe", async () => {
+    const hidden = context({
+      "package.json": JSON.stringify({
+        scripts: { test: "vitest run test/widget.test.ts" },
+      }),
+      "test/widget.test.ts": "it('works', () => {});\n",
+      "CONTRIBUTING.md": "Run the suite with `corepack pnpm test`.\n",
+      "docs/superpowers/plans/note.md":
+        "Run `corepack pnpm exec vitest run test/widget.test.ts`.\n",
+      "CHANGELOG.md":
+        "Try `corepack pnpm exec vitest run test/widget.test.ts`.\n",
+    });
+    expect(
+      (await runSupplementaryChecks(hidden)).find(
+        (finding) => finding.source.check === "READY-03",
+      )?.observation,
+    ).toBe(
+      "Test files exist, but no documented single-test command was found.",
+    );
+
+    const readme = context({
+      "README.md":
+        "Run one test file with `corepack pnpm exec vitest run test/widget.test.ts`.\n",
+      "test/widget.test.ts": "it('works', () => {});\n",
+    });
+    expect(
+      (await runSupplementaryChecks(readme)).map(
+        (finding) => finding.source.check,
+      ),
+    ).not.toContain("READY-03");
+  });
 });

@@ -198,7 +198,9 @@ export async function discoverCommands(
   }
 
   for (const path of files.filter((file) =>
-    /(?:^|\/)(?:README[^/]*\.md|AGENTS\.md)$/i.test(file),
+    /(?:^|\/)(?:README[^/]*\.md|AGENTS\.md|CLAUDE\.md|CONTRIBUTING\.md)$/i.test(
+      file,
+    ),
   )) {
     const text = await context.readText(path);
     if (text === null) continue;

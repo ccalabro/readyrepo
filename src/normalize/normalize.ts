@@ -14,6 +14,7 @@ import {
   redactText,
   sanitizeRawReport,
 } from "../security/redaction.js";
+import { version } from "../version.js";
 import { applyCorrections } from "./corrections.js";
 import { resolveEvidence } from "./evidence.js";
 import { assessHookChecks } from "./hookReferences.js";
@@ -244,7 +245,7 @@ export async function buildFindingsDocument(
     observations.push("harness-score reported an incomplete scan.");
   const document: FindingsDocument = {
     schemaVersion: "1.1",
-    tool: { name: "readyrepo", version: "0.1.0", mappingVersion },
+    tool: { name: "readyrepo", version, mappingVersion },
     scanners: [scannerResult(report)],
     repo,
     generatedAt: now.toISOString(),
