@@ -2,7 +2,7 @@ Repositories:
 - api: commit 19e3a65a53f971861b7e92ab686b4293fbdefa85; shallow no
 - web: commit 45aa5c3580d015d4a157bbcf8fd5da07c686e68b; shallow no
 - shared: commit 98dc3b2157772735cdf3fb952648e6063722befc; shallow no
-Versions: readyrepo 0.1.0; harness-score 1.8.3
+Versions: readyrepo 0.1.2; harness-score 1.8.3
 Run each command from the root of the repo named in Where.
 
 | # | Claim | Where | Status | Command / file | Result |

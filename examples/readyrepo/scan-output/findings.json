@@ -2,7 +2,7 @@
   "schemaVersion": "1.1",
   "tool": {
     "name": "readyrepo",
-    "version": "0.1.0",
+    "version": "0.1.2",
     "mappingVersion": "3"
   },
   "scanners": [
@@ -19,11 +19,11 @@
   ],
   "repo": {
     "name": "readyrepo",
-    "commit": "43eb08cf2c4cda95c95637fab4553a66dda17978",
+    "commit": "f2f05c02924f9c377c1c57973392665446b3eb8c",
     "shallow": false,
-    "dirty": true
+    "dirty": false
   },
-  "generatedAt": "2026-11-21T05:32:00.477Z",
+  "generatedAt": "2026-12-11T18:36:41.397Z",
   "findings": [
     {
       "id": "AIR-L1",
@@ -117,33 +117,6 @@
       },
       "remediation": "Create a SKILL.md under your tool skills directory (.cursor/skills/, .claude/skills/, .devin/skills/, or .agents/skills/) packaging a procedural workflow the agent should follow on demand. Add frontmatter with name: and description: to every SKILL.md — the agent decides whether to load a skill from those two fields alone. Add explicit workflow/command entry points (.cursor/commands/, .windsurf/workflows/, .claude/commands/, .continue/prompts/, …) for workflows you trigger intentionally. Write sk",
       "contested": null
-    },
-    {
-      "id": "AIR-L3",
-      "area": "ai-readiness",
-      "title": "A single-test command is not discoverable",
-      "observation": "Test files exist, but no documented single-test command was found.",
-      "severity": "Low",
-      "status": "lead",
-      "evidence": [
-        {
-          "kind": "file",
-          "path": "test/accuracy-acceptance.test.ts",
-          "line": 1,
-          "excerpt": "import { cp, mkdtemp, rm } from \"node:fs/promises\";"
-        }
-      ],
-      "reproduce": "rg --no-messages --files --hidden --no-ignore --sort path -g '!.git/**' -g '!node_modules/**' -g '!dist/**' -g '!coverage/**' -g '!.venv/**' | rg '^(?:(?:test|tests)/.*)$'",
-      "days": {
-        "low": 0,
-        "high": 0.5
-      },
-      "source": {
-        "scanner": "readyrepo",
-        "check": "READY-03"
-      },
-      "remediation": "Document a command that runs one test file.",
-      "contested": null
     }
   ],
   "strengths": [
@@ -168,7 +141,7 @@
         {
           "kind": "command",
           "command": "rg --count --no-messages '^' 'AGENTS.md'",
-          "result": "30"
+          "result": "31"
         }
       ],
       "source": {
@@ -239,8 +212,8 @@
         {
           "kind": "file",
           "path": "README.md",
-          "line": 3,
-          "excerpt": "**Make your repository easier for AI agents and humans to work in.**"
+          "line": 5,
+          "excerpt": "readyrepo checks Git repositories for AI coding readiness and turns findings into evidence you can review and a proposed"
         }
       ],
       "source": {
@@ -297,7 +270,7 @@
           "kind": "file",
           "path": "package.json",
           "line": 4,
-          "excerpt": "  \"description\": \"Wrap harness-score and add evidence-based findings and summaries for AI coding readiness.\","
+          "excerpt": "  \"description\": \"Scan Git repositories for AI coding readiness and generate evidence-backed work plans, agent instructi"
         }
       ],
       "source": {
@@ -342,7 +315,7 @@
           "kind": "file",
           "path": "package.json",
           "line": 4,
-          "excerpt": "  \"description\": \"Wrap harness-score and add evidence-based findings and summaries for AI coding readiness.\","
+          "excerpt": "  \"description\": \"Scan Git repositories for AI coding readiness and generate evidence-backed work plans, agent instructi"
         }
       ],
       "source": {

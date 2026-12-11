@@ -172,7 +172,7 @@ export function renderOnboardingDocs(
   ]);
   if (content.decisions.length >= 3) {
     const decisions = [
-      "<!-- Drafted by readyrepo v0.1.0. Review and edit before committing. -->",
+      `<!-- Drafted by readyrepo v${record.version}. Review and edit before committing. -->`,
       "# Inferred decisions",
       "",
     ];

@@ -1,7 +1,7 @@
 Repository: planted-secrets
 Commit: 99ccf4d21228072976d21bf1997c95f48d6a52d7
 Shallow: no
-Versions: readyrepo 0.1.0; harness-score 1.8.3
+Versions: readyrepo 0.1.2; harness-score 1.8.3
 Run commands from the repo root.
 
 | # | Claim | Where | Status | Command / file | Result |

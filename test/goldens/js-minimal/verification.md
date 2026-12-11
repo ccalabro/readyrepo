@@ -1,7 +1,7 @@
 Repository: js-minimal
 Commit: 45aa5c3580d015d4a157bbcf8fd5da07c686e68b
 Shallow: no
-Versions: readyrepo 0.1.0; harness-score 1.8.3
+Versions: readyrepo 0.1.2; harness-score 1.8.3
 Run commands from the repo root.
 
 | # | Claim | Where | Status | Command / file | Result |

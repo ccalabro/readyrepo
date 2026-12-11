@@ -1,5 +1,6 @@
 import { findingVerdict } from "../findings/assessment.js";
 import type { EvidenceItem, FindingsDocument } from "../findings/schema.js";
+import { version } from "../version.js";
 
 function escapeCell(value: string): string {
   return value.replaceAll("|", "\\|").replace(/[\r\n]+/g, " ");
@@ -79,7 +80,7 @@ export function renderCombinedVerification(
       ({ name, document }) =>
         `- ${name}: commit ${document.repo.commit}; shallow ${document.repo.shallow ? "yes" : "no"}`,
     ),
-    `Versions: readyrepo ${first?.tool.version ?? "0.1.0"}; ${first?.scanners.map((scanner) => `${scanner.id} ${scanner.version}`).join(", ") ?? ""}`,
+    `Versions: readyrepo ${first?.tool.version ?? version}; ${first?.scanners.map((scanner) => `${scanner.id} ${scanner.version}`).join(", ") ?? ""}`,
     "Run each command from the root of the repo named in Where.",
     "",
     "| # | Claim | Where | Status | Command / file | Result |",
